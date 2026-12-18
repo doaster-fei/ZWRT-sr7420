@@ -19,7 +19,7 @@ Signed-off-by: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
 
 --- a/drivers/net/wireless/ath/ath12k/wmi.c
 +++ b/drivers/net/wireless/ath/ath12k/wmi.c
-@@ -4698,7 +4698,7 @@
+@@ -4711,7 +4711,7 @@
  	struct ath12k_wmi_dma_ring_caps_params *dma_caps;
  	struct ath12k_dbring_cap *dir_buff_caps;
  	int ret;
@@ -28,7 +28,7 @@ Signed-off-by: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
  
  	dma_caps_parse->n_dma_ring_caps = 0;
  	dma_caps = (struct ath12k_wmi_dma_ring_caps_params *)ptr;
-@@ -4723,25 +4723,35 @@
+@@ -4736,25 +4736,35 @@
  		return ret;
  
  	dir_buff_caps = ab->db_caps;

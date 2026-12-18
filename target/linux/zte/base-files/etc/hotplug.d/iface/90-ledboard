@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SR7420 RGB LED: WAN scene.  See /etc/init.d/ledboard for the frame format.
+
+FRAME_GLOB="/sys/bus/i2c/devices/*-0038/frame"
+
+led_frame() {
+	local f
+	for f in $FRAME_GLOB; do
+		[ -w "$f" ] || continue
+		echo "$1" > "$f" && return 0
+	done
+}
+
+case "$ACTION" in
+ifup)
+	case "$INTERFACE" in
+	wan|wan6)
+		# STARTUP: flowing white
+		led_frame 04ffffff64050000
+		;;
+	esac
+	;;
+ifdown)
+	case "$INTERFACE" in
+	wan|wan6)
+		# OFFLINE: breathing red
+		led_frame 01ff000064050000
+		;;
+	esac
+	;;
+esac

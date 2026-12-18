@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Enable the SR7420 RGB LED state machine on first boot.
+[ -x /etc/init.d/ledboard ] && /etc/init.d/ledboard enable
+exit 0

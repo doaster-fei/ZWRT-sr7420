@@ -1,0 +1,112 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# SR7420 (ZXSLC BE7200 MAX) board defaults (AP/bridge mode, like the vendor
+# A slot):
+# - eth4 (SFP/XMAC1), the RTL8372N DSA ports (lan1..lan4) and the Wi-Fi APs
+#   are all bridged into br-lan; the management address is a static LAN
+#   default and the upstream gateway keeps serving DHCP
+# - an optional local /etc/sr7420-site.sh hook (site-specific Wi-Fi settings)
+#   is run once the wiphy is registered
+#
+# v4.0 board.d/02_network discovers the DT topology first (wan = eth4,
+# lan = lan1..lan4); this board defaults script overrides it with the
+# AP/bridge default.
+
+board="$(cat /tmp/sysinfo/board_name 2>/dev/null)"
+if [ -z "$board" ] && [ -r /proc/device-tree/compatible ]; then
+	board="$(tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | sed -n '1p')"
+fi
+[ "$board" = "zte,zx279133-sr7420" ] || exit 0
+
+
+# AP/bridge mode: SFP uplink + RTL8372N LAN ports + Wi-Fi all in br-lan, the
+# management address sits on the upstream subnet and DHCP stays on the gateway.
+# Run only once per installation: uci-defaults from a new rootfs run again on
+# every sysupgrade, so gate the network defaults on a marker stored in
+# /etc/config/system (which keep-settings upgrades preserve).
+if [ "$(uci -q get system.@system[0].sr7420_net_defaults)" != "1" ]; then
+	uci -q delete network.wan
+	uci -q delete network.wan6
+	uci -q delete network.rj45
+	uci -q delete network.brlan
+	for _d in $(uci -q show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'/\1/p"); do
+		uci -q delete "network.$_d"
+	done
+	uci set network.brlan=device
+	uci set network.brlan.name='br-lan'
+	uci set network.brlan.type='bridge'
+	uci set network.brlan.ports='eth4 lan1 lan2 lan3 lan4'
+	uci -q delete network.lan
+	uci set network.lan=interface
+	uci set network.lan.device='br-lan'
+	uci set network.lan.proto='static'
+	uci set network.lan.ipaddr='192.168.1.1'
+	uci set network.lan.netmask='255.255.255.0'
+	uci -q set dhcp.lan.ignore='1'
+	uci commit network
+	uci commit dhcp
+	uci -q set system.@system[0].sr7420_net_defaults='1'
+	uci commit system
+fi
+
+# Root SSH login: dropbear is the default SSH server; make sure it is enabled.
+[ -x /etc/init.d/dropbear ] && /etc/init.d/dropbear enable 2>/dev/null || true
+
+# Attach an interface to br-lan; ignore missing tools or a bridge that is not
+# up yet (the caller retries while the AP interfaces appear).
+attach_to_bridge() {
+	local dev="$1"
+
+	[ -d "/sys/class/net/$dev" ] || return 0
+	[ -d /sys/class/net/br-lan/brif ] || return 0
+	[ -e "/sys/class/net/$dev/master" ] && return 0
+	if command -v brctl >/dev/null 2>&1; then
+		brctl addif br-lan "$dev" 2>/dev/null && return 0
+	fi
+	if command -v ip >/dev/null 2>&1; then
+		ip link set dev "$dev" master br-lan 2>/dev/null && return 0
+	fi
+	return 0
+}
+
+# Wait for the ath12k AP interfaces and make sure they are in br-lan.  The
+# kernel interface names vary with the wireless configuration (for example
+# phy0.0-ap0 / phy0.1-ap0, or ap-mld0 / ap-mld1 when MLO is enabled), so
+# discover them instead of hardcoding one naming scheme.  netifd normally
+# bridges them through the wireless "network" option; this is a safety net
+# for configurations where the bridge line is missing.
+(
+	i=0
+	while [ $i -lt 60 ]; do
+		for ape in /sys/class/net/*; do
+			ape="${ape##*/}"
+			case "$ape" in
+			*-ap*|ap-mld*) attach_to_bridge "$ape" ;;
+			esac
+		done
+		sleep 1
+		i=$((i + 1))
+	done
+) &
+
+# wpad starts before ath12k has finished probing the two QCN6224 cards (about
+# 25 seconds in).  The first hostapd run then races the driver and leaves no
+# AP interface behind, so wait for the wiphy, apply the optional site settings
+# and re-run wifi once.
+(
+	i=0
+	while [ $i -lt 90 ]; do
+		[ -d /sys/class/ieee80211/phy0 ] && break
+		sleep 2
+		i=$((i + 1))
+	done
+	# /etc/config/wireless is generated once the wiphy is registered; run the
+	# optional local site hook here, then reload.
+	[ -x /etc/sr7420-site.sh ] && /etc/sr7420-site.sh
+	# give ath12k_mac_register() and the first hostapd attempt time to settle
+	sleep 8
+	command -v wifi >/dev/null 2>&1 && wifi reload >/dev/null 2>&1
+) &
+
+exit 0

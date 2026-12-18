@@ -1,0 +1,41 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# SR7420 RGB LED state machine.
+#
+# The front-panel RGB LED boards are driven by a Puya PY32F030 MCU on the
+# SoC i2c0 bus (address 0x38).  The leds-zx279133-ledboard driver exposes a
+# raw "frame" attribute; each frame is 8 bytes:
+#   [LedMode][R][G][B][brightness 0-100][speed][00][00]
+# LedMode: 0 solid, 1 breathe, 2 blink, 3 strobe, 4 flow, 5 color gradient,
+#          6 color breathe, 7 color blink, 8 color strobe, 0xfe = off.
+# Speed:   5 slow, 3..4 medium, <=2 fast.
+
+START=99
+STOP=10
+USE_PROCD=0
+
+FRAME_GLOB="/sys/bus/i2c/devices/*-0038/frame"
+
+led_frame() {
+	local f
+	for f in $FRAME_GLOB; do
+		[ -w "$f" ] || continue
+		echo "$1" > "$f" && return 0
+	done
+	return 1
+}
+
+start() {
+	# STARTING: solid red, 100 %, slow
+	led_frame 00ff000064050000 || return 0
+	(
+		sleep 8
+		# STARTUP: flowing white, 100 %, slow
+		led_frame 04ffffff64050000
+	) &
+}
+
+stop() {
+	# all off
+	led_frame fe00000000040000
+}

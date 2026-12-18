@@ -13,7 +13,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sr7420-led
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_FILE_DEPENDS:=$(CURDIR)/files
 PKG_LICENSE:=GPL-2.0-only
 
@@ -23,7 +23,7 @@ define Package/sr7420-led
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=SR7420 RGB LED board, status LED and MLO control
-  DEPENDS:=+uci +jsonfilter +wifi-scripts @TARGET_zte
+  DEPENDS:=+uci +jsonfilter +wifi-scripts @TARGET_zte_zx279133 @(TARGET_zte_zx279133_DEVICE_zte_zxslc-sr7420||TARGET_DEVICE_zte_zx279133_DEVICE_zte_zxslc-sr7420)
   PKGARCH:=all
 endef
 

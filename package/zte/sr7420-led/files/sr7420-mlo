@@ -45,6 +45,14 @@ LOG_TAG="sr7420-mlo"
 log() { logger -t "$LOG_TAG" "$*" 2>/dev/null; }
 err() { printf 'sr7420-mlo: %s\n' "$*" >&2; }
 
+# Refuse to change another board's wireless config if manually copied.
+# Host tests have no /proc/device-tree and keep working.
+board=$(cat /tmp/sysinfo/board_name 2>/dev/null)
+if [ -e /proc/device-tree ] && [ "$board" != "zte,zx279133-sr7420" ]; then
+	log "not an SR7420 board ($board); refusing MLO changes"
+	exit 0
+fi
+
 # ---------------------------------------------------------------------------
 # uci helpers (wrapped so the test harness can substitute a fake uci)
 # ---------------------------------------------------------------------------

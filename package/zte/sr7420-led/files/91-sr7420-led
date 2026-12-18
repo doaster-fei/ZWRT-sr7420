@@ -9,6 +9,11 @@
 
 [ -x /usr/sbin/sr7420-led ] || exit 0
 
+# Refuse to drive another board's LEDs if the package was copied manually.
+# Host tests have no /proc/device-tree and keep the empty-name placeholder.
+board=$(cat /tmp/sysinfo/board_name 2>/dev/null)
+[ -e /proc/device-tree ] && [ "$board" != "zte,zx279133-sr7420" ] && exit 0
+
 case "$ACTION" in
 ifup|ifdown) ;;
 *) exit 0 ;;

@@ -21,6 +21,17 @@ if [ -z "$board" ] && [ -r /proc/device-tree/compatible ]; then
 fi
 [ "$board" = "zte,zx279133-sr7420" ] || exit 0
 
+# /etc/uci-defaults/15_odhcpd only initializes dhcp.odhcpd when the section
+# is absent.  An inherited pre-ipv6only configuration can therefore keep
+# maindhcp=1: dnsmasq then disables DHCPv4 while odhcpd-ipv6only cannot
+# serve it.  Fresh installs get maindhcp=0 from 15_odhcpd; normalize stale
+# configurations explicitly here (this is a config-migration fix, not an
+# upstream default change).
+if [ -x /usr/sbin/dnsmasq ] && [ "$(uci -q get dhcp.odhcpd.maindhcp)" = "1" ]; then
+	uci set dhcp.odhcpd.maindhcp='0'
+	uci commit dhcp
+fi
+
 
 # Standard router mode: physical WAN is the panel WAN RJ45 ("wan"), LAN is
 # the 10G SFP+ cage (eth4) and lan1..lan3, with the LAN DHCP server serving

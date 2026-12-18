@@ -11,6 +11,13 @@
 #    squashfs rootfs is a separate segment of the vendor image.  The
 #    image is packed by sr7420-mkfw.py (Build/sr7420-firmware).
 
+define Build/sr7420-firmware
+	$(STAGING_DIR_HOST)/bin/python3 \
+		$(TOPDIR)/target/linux/zte/mkfw/sr7420-mkfw.py \
+		"$(IMAGE_KERNEL)" "$(IMAGE_ROOTFS)" "$@" \
+		"$(VERSION_DIST) $(VERSION_NUMBER)"
+endef
+
 define Device/zte_zxslc-sr7420
   DEVICE_VENDOR := ZTE
   DEVICE_MODEL := ZXSLC SR7420

@@ -24,7 +24,6 @@ config ZTE_ZX279133_PLATFORM_COMMON
 	depends on TARGET_zte_zx279133
 	default y
 	select IPV6
-	select KERNEL_DEVMEM
 	select KERNEL_DEBUG_FS
 	select KERNEL_NF_FLOW_TABLE_CLIENT_STATS
 	select ZTE_NPU_VLAN_OFFLOAD

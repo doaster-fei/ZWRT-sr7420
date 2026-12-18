@@ -31,13 +31,6 @@ define Build/sr1010-kernel-slot
 	mv "$@.new" "$@"
 endef
 
-define Build/sr7420-firmware
-	$(STAGING_DIR_HOST)/bin/python3 \
-		$(TOPDIR)/target/linux/zte/mkfw/sr7420-mkfw.py \
-		"$(IMAGE_KERNEL)" "$(IMAGE_ROOTFS)" "$@" \
-		"$(VERSION_DIST) $(VERSION_NUMBER)"
-endef
-
 define Build/zte-onu-firmware
 	$(STAGING_DIR_HOST)/bin/python3 \
 		$(TOPDIR)/target/linux/zte/mkfw/zte-onu-mkfw.py \

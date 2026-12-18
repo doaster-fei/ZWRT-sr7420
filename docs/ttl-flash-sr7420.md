@@ -36,6 +36,7 @@
 - **存放位置**：原厂 `/tmp` 仅 20 MB，`/var` 为 87 MB tmpfs，68 MB 的固件包请放在 **`/var/tmp/`**（重启后清空）。
 - **原厂 Web 不可用**：原厂 Web 管理后台上传 ZWRT 包会报“完整性校验失败”，不写槽；原厂 Web 上传接口没有槽位参数，`fw_flashing` 同样没有选槽参数，恒写非活动槽（A 运行时即 B 槽）。
 - **U-Boot 白名单**：打包器与 `zte-fwslot check` 都要求镜像内嵌 U-Boot 的 CRC 为已知可用版本（`patched7` / `patched8`），非白名单 U-Boot 会被拒绝；这是为了防止“包内自洽但 U-Boot 本身有问题”导致刷完起不来。
+- **打包二进制哈希**：`sr7420-header.bin` sha256 `761b54a24178986ab8a84d26ea11e65caa0425da8023dd03bed4a997623c83d3`；`sr7420-uboot.bin`（patched8）sha256 `7210909f446a72b5644ada338a3f6fa8d879dda8db357cdf91d20bf08fca4797`。若上游不接受仓库内二进制，可从只读 `mtd0` 导出 U-Boot 后自行重打包。
 - **网络与默认管理地址**：原厂地址以设备当前配置为准；ZWRT 默认使用 AP/桥接模式（`br-lan` 包含 `eth4`、`lan1`–`lan4`，Wi-Fi AP 起来后也会加入 `br-lan`；DHCP 服务器关闭，由上级网关分配地址），默认管理地址为 `http://192.168.1.1`。LuCI 默认 `root` 空密码可直接登录；dropbear SSH 会拒绝空密码登录，远程 SSH 前需先通过串口 console 或 LuCI 设置 root 密码（或预置 `/etc/dropbear/authorized_keys`）。
 - **默认无线配置**：v4.0 的 `wifi-scripts` 会按频段生成默认 SSID `ZWRT-2G` / `ZWRT-5G`（默认不预置 WPA 密钥，请首次登录 LuCI 后立即设置加密）；MLO 默认关闭。需要站点定制时，可提供本地站点配置钩子（仅保存在设备 overlay，不随仓库分发），`99-sr7420-net` 会在无线设备就绪后调用并重载无线。
 - 下文统一使用 `192.168.1.x` 示例（电脑 `192.168.1.100`、设备 `192.168.1.1`），操作时请替换为设备实际地址。

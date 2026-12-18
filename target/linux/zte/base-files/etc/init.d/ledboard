@@ -36,6 +36,10 @@ sr7420_led_active() {
 # over, is not active, and this service is still enabled.  Taking over removes
 # the rc.d links, so stale/manual invocations stay out of the way.
 legacy_owns() {
+	local board
+
+	board=$(cat /tmp/sysinfo/board_name 2>/dev/null)
+	[ -z "$board" ] || [ "$board" = "zte,zx279133-sr7420" ] || return 1
 	sr7420_led_active && return 1
 	[ "$(sr7420_led_mode)" = takeover ] && return 1
 	local f

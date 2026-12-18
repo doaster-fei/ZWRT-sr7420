@@ -22,7 +22,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **ZTE ZXSLC SR1010** | `zte_zxslc-sr1010` | 已实测 | 原厂双槽（Web / `sysupgrade` 直刷，免拆机） | [ttl-flash-sr1010.md](ttl-flash-sr1010.md) |
 | **ZTE ZXSLC SR1010 Max** | `zte_zxslc-sr1010-max` | 已实测 | 合并大空间单槽（`16M kernel + 106M ubi`） | [ttl-flash-sr1010.md](ttl-flash-sr1010.md) |
-| **ZTE ZXSLC SR7420** *(问天 BE7200 MAX，Wi-Fi 7)* | `zte_zxslc-sr7420` | v4.0 已实测（坏内核回退/2.5G 吞吐未重测） | 原厂双槽（A 槽保留原厂作回退，命令行 `fw_flashing -f` 首刷 B 槽，trial + `bootfail` 回退） | [ttl-flash-sr7420.md](ttl-flash-sr7420.md) · [机型简介](sr7420.md) |
+| **ZTE ZXSLC SR7420** *(问天 BE7200 MAX，Wi-Fi 7)* | `zte_zxslc-sr7420` | v4.0 已实测（WiFi 客户端/2.5G 对端吞吐未测） | 原厂双槽（A 槽保留原厂作回退，命令行 `fw_flashing -f` 首刷 B 槽，trial + `bootfail` 回退） | [ttl-flash-sr7420.md](ttl-flash-sr7420.md) · [机型简介](sr7420.md) |
 | **STAR SG350H** *(兼容 SG351 / SG350 v1.1)* | `star_sg350h` | 已实测 | `zxboot-ubi`（免改 U-Boot 环境变量，`conf@00080002`） | [ttl-flash-sg350h.md](ttl-flash-sg350h.md) |
 | **CMDC HX5-9saLite** *(OEM F627 V6.0)* | `cmdc_hx5-9salite` | 已实测 | `zxboot-ubi`（免改 U-Boot 环境变量，FIT 内含按 SOFT VID 生成的多个配置节点） | [ttl-flash-hx5-9salite.md](ttl-flash-hx5-9salite.md) |
 | **Skyworth SK-D840N** *(移动无 Wi-Fi)* | `skyworth_sk-d840n` | 已实测 | `zxboot-ubi`（免改 U-Boot 环境变量，`conf@133`） | [ttl-flash-sk-d840n.md](ttl-flash-sk-d840n.md) |

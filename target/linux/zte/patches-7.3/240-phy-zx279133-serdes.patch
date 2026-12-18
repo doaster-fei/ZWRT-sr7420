@@ -255,7 +255,7 @@ Subject: [PATCH] phy: zte: add ZX279133 PON and UNI SerDes (10G / 2500Base-X / S
 +obj-$(CONFIG_PHY_ZX279133_PON_SERDES) += phy-zx279133-pon-serdes.o
 --- /dev/null
 +++ b/drivers/phy/zte/phy-zx279133-pon-serdes.c
-@@ -0,0 +1,489 @@
+@@ -0,0 +1,487 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +#include <linux/bitfield.h>
@@ -281,7 +281,6 @@ Subject: [PATCH] phy: zte: add ZX279133 PON and UNI SerDes (10G / 2500Base-X / S
 +#define ZX279133_PON_PLL_CFG0			0x0
 +#define ZX279133_PON_PLL_CFG1			0x4
 +#define ZX279133_PON_PLL_CFG0_ETH		0x20106454
-+#define ZX279133_PON_PLL_CFG0_10G		0x20101054
 +#define ZX279133_PON_PLL_CFG0_FW_BIT		BIT(30)
 +#define ZX279133_PON_PLL_CFG1_LATCH		BIT(28)
 +#define ZX279133_PON_PLL_CFG1_ETH		0x04000000
@@ -443,8 +442,7 @@ Subject: [PATCH] phy: zte: add ZX279133 PON and UNI SerDes (10G / 2500Base-X / S
 +	       priv->serdes + ZX279133_PON_SERDES_ACTIVATE1);
 +}
 +
-+static int zx279133_pon_serdes_configure_pll(struct zx279133_pon_serdes *priv,
-+					     phy_interface_t interface)
++static int zx279133_pon_serdes_configure_pll(struct zx279133_pon_serdes *priv)
 +{
 +	u32 val;
 +	int ret;
@@ -575,7 +573,7 @@ Subject: [PATCH] phy: zte: add ZX279133 PON and UNI SerDes (10G / 2500Base-X / S
 +	if (ret)
 +		goto out_unlock;
 +
-+	ret = zx279133_pon_serdes_configure_pll(priv, priv->interface);
++	ret = zx279133_pon_serdes_configure_pll(priv);
 +	if (ret)
 +		goto err_disable_clk;
 +
@@ -747,7 +745,7 @@ Subject: [PATCH] phy: zte: add ZX279133 PON and UNI SerDes (10G / 2500Base-X / S
 +MODULE_LICENSE("GPL");
 --- /dev/null
 +++ b/drivers/phy/zte/phy-zx279133-uni-serdes.c
-@@ -0,0 +1,595 @@
+@@ -0,0 +1,587 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279133 internal Uni SerDes PHY.
@@ -1264,14 +1262,6 @@ Subject: [PATCH] phy: zte: add ZX279133 PON and UNI SerDes (10G / 2500Base-X / S
 +	priv->dev = dev;
 +	priv->is_zx279132 = of_device_is_compatible(dev->of_node,
 +						     "zte,zx279132-uni-serdes");
-+	if (priv->is_zx279132) {
-+		of_property_read_u32(dev->of_node, "zte,serdes-lane",
-+				     &priv->lane);
-+		if (priv->lane > 1)
-+			return dev_err_probe(dev, -EINVAL,
-+					     "unsupported ZX279132 Uni SerDes lane %u\n",
-+					     priv->lane);
-+	}
 +	mutex_init(&priv->lock);
 +	priv->serdes = devm_platform_ioremap_resource(pdev, 0);
 +	if (IS_ERR(priv->serdes))
@@ -1292,10 +1282,10 @@ Subject: [PATCH] phy: zte: add ZX279133 PON and UNI SerDes (10G / 2500Base-X / S
 +		return dev_err_probe(dev, ret, "failed to get Uni SerDes resets\n");
 +
 +	/*
-+	 * Two 10G MACs share this SerDes block: XMAC0 (RTL8372N switch,
-+	 * USXGMII) uses lane 0 and XMAC1 (SFP+, 10GBASE-R) uses lane 1.
-+	 * Export one PHY instance per lane so each consumer gets its own
-+	 * exclusive phy and mode.
++	 * Two 10G MACs share this SerDes block: XMAC0 uses lane 0 and
++	 * XMAC1 uses lane 1.  Board DTS selects a lane through the phandle
++	 * argument; export one PHY instance per lane so each consumer gets
++	 * its own exclusive phy and mode.
 +	 */
 +	for (lane = 0; lane < 2; lane++) {
 +		struct zx279133_uni_serdes *lane_priv;

@@ -9,8 +9,10 @@ LEGACY_RC_GLOB="${SR7420_LED_LEGACY_RC_GLOB:-/etc/rc.d/S*ledboard}"
 log() { logger -t ledboard "$*" 2>/dev/null; }
 
 legacy_owns() {
-	local mode f
+	local mode f board
 
+	board=$(cat /tmp/sysinfo/board_name 2>/dev/null)
+	[ -z "$board" ] || [ "$board" = "zte,zx279133-sr7420" ] || return 1
 	[ "$(cat "$STATE_DIR/control" 2>/dev/null)" = active ] && return 1
 	mode=$(uci -q get sr7420-led.main.legacy 2>/dev/null)
 	[ -n "$mode" ] || mode=auto

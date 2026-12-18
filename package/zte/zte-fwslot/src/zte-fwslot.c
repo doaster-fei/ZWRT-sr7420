@@ -1207,7 +1207,7 @@ static void write_slot_fixed(struct mtd *m, const struct package *p,
 	/*
 	 * Arm the one-shot fallback: the first boot of this slot goes through
 	 * the preinit guard and only a successful boot clears the marker again.
-	 * A package header prepared with sr7420-pkg-trial.py carries the same
+	 * A package header with the trial marker already set carries the same
 	 * marker through the vendor fw_flashing path.
 	 */
 	wr32(hdr, H_TRIAL, opt_no_trial ? 0 : TRIAL_MAGIC);
@@ -1412,7 +1412,7 @@ static int cmd_check(const char *path)
 	struct package p;
 
 	package_load(&p, path);
-	if (rd32(p.hdr, H_FS_SIZE) == 0 && !board->header_offset) {
+	if (rd32(p.hdr, H_FS_SIZE) == 0) {
 		free(p.data);
 		errno = EINVAL;
 		die("kernel-only package cannot be flashed as a standalone dual-slot firmware");
@@ -1490,7 +1490,7 @@ static int cmd_flash_to(const char *path, const char *mode)
 	uint32_t bs, serial;
 
 	package_load(&p, path);
-	if (!board->header_offset && rd32(p.hdr, H_FS_SIZE) == 0) {
+	if (rd32(p.hdr, H_FS_SIZE) == 0) {
 		free(p.data);
 		errno = EINVAL;
 		die("kernel-only package requires flash-single");

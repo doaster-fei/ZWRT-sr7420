@@ -119,7 +119,7 @@
 	memory-region-names = "bmu", "se-hash", "idm", "se-ddr";
 	phy-mode = "2500base-x";
 	pcs-handle = <&xpcs1>;
-	phys = <&uni_serdes 0>;
+	phys = <&uni_serdes 1>;
 	phy-names = "serdes";
 	status = "okay";
 
@@ -153,7 +153,6 @@
 };
 
 &uni_serdes {
-	zte,serdes-lane = <1>;
 	status = "okay";
 };
 

@@ -21,7 +21,7 @@
 # The MLD state is read from the live kernel interfaces (/sys/class/net/ap-mld*)
 # so the web UI can show whether a reload really took effect.
 #
-# Environment overrides (used by test/mlo.sh):
+# Environment overrides (used by test/run-mlo.sh):
 #   SR7420_MLO_UCI        uci command or path             (default: uci)
 #   SR7420_MLO_WIFI       wifi command or path            (default: /sbin/wifi)
 #   SR7420_MLO_NET_DIR    sysfs net directory             (default: /sys/class/net)

@@ -50,7 +50,7 @@
 		#size-cells = <2>;
 		ranges;
 
-		/* Two QCN6224 (qcn9274 hw2.0) cards each request a 28 MiB
+		/* Two QCN9224 (qcn9274 hw2.0) cards each request a 28 MiB
 		 * HOST_DDR DMA region (plus MLO/pageable and 512 KiB MHI
 		 * segments).  The config default CONFIG_CMA_SIZE_MBYTES=32 is
 		 * consumed entirely by the first card.  A 128 MiB pool was
@@ -170,8 +170,8 @@
 	 * PON SerDes at 0x16000000 and XPCS1 at 0x1b000000; the UNI SerDes
 	 * lanes belong to XMAC0 and the RTL8372N switch port.
 	 */
-	phys = <&pon_serdes>, <&uni_serdes 0>, <&uni_serdes 1>;
-	phy-names = "serdes", "lan-serdes", "sfp-serdes";
+	phys = <&pon_serdes>, <&uni_serdes 0>;
+	phy-names = "serdes", "lan-serdes";
 	pcs-handle = <&xpcs1>;
 	phy-mode = "10gbase-r";
 	managed = "in-band-status";
@@ -227,10 +227,6 @@
 			};
 		};
 	};
-};
-
-&mdio0 {
-	status = "okay";
 };
 
 /*
@@ -381,14 +377,6 @@
 		reg = <0x1d>;
 	};
 
-	zx279051: ethernet-phy@1 {
-		compatible = "ethernet-phy-id84b9.5032";
-		reg = <1>;
-		max-speed = <2500>;
-		reset-gpios = <&gpio0 1 GPIO_ACTIVE_LOW>;
-		reset-assert-us = <100000>;
-		reset-deassert-us = <100000>;
-	};
 };
 
 &i2c0 {
@@ -505,7 +493,7 @@
 
 &pcie1 {
 	bus-range = <0x00 0xff>;
-	/* Both QCN9224 cards run at the default Gen3 link speed. */
+	/* Both QCN9224 cards run at Gen3. */
 	max-link-speed = <3>;
 	clocks = <&topcrm ZX279133_TOPCRM_CLK_PCIE_PCLK>,
 		 <&topcrm ZX279133_TOPCRM_CLK_PCIE_CCI_ACLK>,

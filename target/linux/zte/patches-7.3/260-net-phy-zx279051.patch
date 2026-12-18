@@ -175,7 +175,7 @@ Subject: [PATCH] net: phy: add ZX279051 PHY support
 +#include <linux/phy.h>
 +#include <linux/slab.h>
 +
-+#define ZX279051_PHY_ID		0x84b95032
++#define ZX279051_PHY_ID		0x000084b9
 +#define ZX279051_ID_DEVAD	MDIO_MMD_AN
 +#define ZX279051_ID_REG		MDIO_DEVID1
 +#define ZX279051_GE_STATUS	26
@@ -385,7 +385,7 @@ Subject: [PATCH] net: phy: add ZX279051 PHY support
 +	if (id_second < 0)
 +		return id_second;
 +
-+	if (id_first != 0x84b9 || id_second != 0x5032)
++	if (id_first != ZX279051_PHY_ID || id_second != ZX279051_PHY_ID)
 +		return -ENODEV;
 +
 +	status = mdiobus_read(phydev->mdio.bus, phydev->mdio.addr,

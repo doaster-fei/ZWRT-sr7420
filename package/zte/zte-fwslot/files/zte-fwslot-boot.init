@@ -22,13 +22,22 @@ trial_running() {
 	[ "$(zte-fwslot info -j 2>/dev/null | jsonfilter -e "@.slots[$idx].trial")" = "true" ]
 }
 
+board_ok() {
+	local board
+
+	board=$(cat /tmp/sysinfo/board_name 2>/dev/null)
+	[ -z "$board" ] || [ "$board" = "zte,zx279133-sr7420" ]
+}
+
 boot() {
 	local delay="${ZTE_FWSLOT_CONFIRM_DELAY:-5}"
 
+	board_ok || return 0
+
 	if trial_running; then
 		echo "zte-fwslot-boot: trial boot in progress; confirming in ${delay}s - do not reset the board until 'boot confirmed' appears" >/dev/kmsg
+		sleep "$delay"
 	fi
-	sleep "$delay"
 	if [ -w /dev/kmsg ]; then
 		zte-fwslot boot-ok >>/dev/kmsg 2>&1
 	else

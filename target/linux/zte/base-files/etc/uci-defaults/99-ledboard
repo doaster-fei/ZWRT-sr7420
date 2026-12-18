@@ -6,6 +6,10 @@
 # not blindly re-enable the legacy writer when the sr7420-led package is
 # present and owns the MCU.  Doing so would leave two services competing for
 # the same i2c0 0x38 MCU on every fresh install/sysupgrade.
+
+board="$(cat /tmp/sysinfo/board_name 2>/dev/null)"
+[ -z "$board" ] || [ "$board" = "zte,zx279133-sr7420" ] || exit 0
+
 LEDBOARD_INIT="${SR7420_LED_LEGACY_INIT:-/etc/init.d/ledboard}"
 SR7420_LED_BIN="${SR7420_LED_BIN:-/usr/sbin/sr7420-led}"
 FRAME_GLOB="${SR7420_LED_FRAME_GLOB:-/sys/bus/i2c/devices/*-0038/frame}"

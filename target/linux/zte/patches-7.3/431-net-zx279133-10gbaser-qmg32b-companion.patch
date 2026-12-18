@@ -41,15 +41,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  	u8 primary_xmac_index;
  	u8 primary_hw_port;
  	struct zx279133_phys_port phys_ports[ZX279133_MAX_PHYS_PORTS];
-@@ -1099,6 +1108,7 @@
- 	struct clk_bulk_data clocks[ZX279133_NUM_CLOCKS];
- 	struct zx279133_qos qos;
- 	struct phy *serdes;
-+	void __iomem *pon_serdes_regs;
- 	struct dw_xpcs *xpcs;
- 	struct mdio_device *xpcs_mdiodev;
- 	struct phylink_config phylink_config;
-@@ -1340,6 +1350,17 @@
+@@ -1340,6 +1349,17 @@
  	return eth->primary_hw_port == 6 ? 0U : 6U;
  }
  
@@ -67,7 +59,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  static inline bool zx279133_is_pon_hw_port(const struct zx279133_eth *eth,
  					   u8 hw_port)
  {
-@@ -1630,6 +1651,7 @@
+@@ -1630,6 +1650,7 @@
  				    unsigned int smac_idx);
  void zx279133_xmac_stats_work(struct work_struct *work);
  
@@ -75,7 +67,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  int zx279133_hardware_prepare(struct zx279133_eth *eth);
  int zx279133_vlan_config_sync(struct zx279133_eth *eth,
  			      const unsigned long *vids);
-@@ -1638,6 +1660,8 @@
+@@ -1638,6 +1659,8 @@
  			    u16 vid, bool add);
  void zx279133_hardware_unprepare(struct zx279133_eth *eth);
  void zx279133_shutdown(struct zx279133_eth *eth);
@@ -86,15 +78,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  extern const struct zx279133_lan_service_ops zx279133_lan_service_ops;
 --- a/drivers/net/ethernet/zte/zx279133-main.c
 +++ b/drivers/net/ethernet/zte/zx279133-main.c
-@@ -28,6 +28,7 @@
- #include <linux/netdevice.h>
- #include <linux/ethtool.h>
- #include <linux/of.h>
-+#include <linux/of_address.h>
- #include <linux/of_net.h>
- #include <linux/of_platform.h>
- #include <linux/of_reserved_mem.h>
-@@ -1601,6 +1602,13 @@
+@@ -1601,6 +1601,13 @@
  			eth->primary_hw_port = 6;
  		}
  	}
@@ -108,35 +92,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  	for (i = 0; i < ARRAY_SIZE(eth->phys_ports); i++)
  		zx279133_netdev_stats_init(&eth->phys_ports[i].stats);
  	zx279133_netdev_stats_init(&eth->pon_stats);
-@@ -1883,10 +1891,27 @@
- 					     zx279133_irq_names[i]);
- 	}
- 
-+	/*
-+	 * SR7420: vendor 10GBASE-R uses the PON SerDes (16000000, 10GBASE-R
-+	 * profile) with the PON XPCS (xpcs1); XMAC0/RTL8372N keeps the UNI
-+	 * SerDes lane 0 (USXGMII).  The XMAC1 SOPC data source is the PON
-+	 * SerDes 8K output (pon_set_8k_out_en).
-+	 */
- 	eth->serdes = devm_phy_get(dev, "serdes");
- 	if (IS_ERR(eth->serdes))
- 		return dev_err_probe(dev, PTR_ERR(eth->serdes),
- 				     "failed to get SerDes PHY\n");
-+
-+	/* PON SerDes window used for the XMAC1 8K/SOPC data source. */
-+	{
-+		struct device_node *pon_np;
-+
-+		pon_np = of_parse_phandle(dev->of_node, "phys", 0);
-+		if (pon_np) {
-+			eth->pon_serdes_regs = of_iomap(pon_np, 0);
-+			of_node_put(pon_np);
-+		}
-+	}
- 
- 	pcs_np = of_parse_phandle(dev->of_node, "pcs-handle", 0);
- 	if (!pcs_np)
-@@ -1931,6 +1956,11 @@
+@@ -1931,6 +1938,11 @@
  	eth->phylink_config.mac_capabilities =
  		MAC_2500FD | MAC_1000FD |
  		MAC_100 | MAC_10;
@@ -148,7 +104,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  	__set_bit(PHY_INTERFACE_MODE_2500BASEX,
  		  eth->phylink_config.supported_interfaces);
  	__set_bit(PHY_INTERFACE_MODE_SGMII,
-@@ -2022,9 +2052,13 @@
+@@ -2022,9 +2034,13 @@
  	ndev->vlan_features |= NETIF_F_RXCSUM;
  	ndev->hw_features |= NETIF_F_RXHASH;
  	ndev->features |= NETIF_F_RXHASH;
@@ -165,7 +121,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  	ndev->min_mtu = ETH_MIN_MTU;
  	ndev->max_mtu = ZX279133_MAX_MTU;
  	ret = of_get_ethdev_address(dev->of_node, ndev);
-@@ -2189,6 +2223,11 @@
+@@ -2189,6 +2205,11 @@
  		return dev_err_probe(dev, ret,
  				     "failed to populate LAN child devices\n");
  
@@ -189,14 +145,14 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  	    interface != PHY_INTERFACE_MODE_SGMII)
  		return ERR_PTR(-EOPNOTSUPP);
  
-@@ -366,6 +367,110 @@
+@@ -366,6 +367,92 @@
  				     ZX279133_XPCS_BYPASS_REG, value);
  }
  
 +/*
 + * Program the XPCS for 10GBASE-R before phylink samples MMD3 3.1.
 + * mac_link_up() runs only after link-up, so the vendor sequence
-+ * (exit SGMII residue, PCS type 0, ~27 ms LPOWER pulse, bypass) has
++ * (exit SGMII residue, PCS type 0, ~214 ms LPOWER pulse, bypass) has
 + * to run here too; it is idempotent and also called from mac_link_up.
 + */
 +static int zx279133_xpcs_10gbaser_setup(struct zx279133_eth *eth)
@@ -254,25 +210,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
 +	ret = zx279133_xpcs_write(eth, MDIO_MMD_PCS, MDIO_CTRL2, 0);
 +	if (ret)
 +		return ret;
-+	/*
-+	 * Diagnostic: dump the XPCS link/status words so the phylink
-+	 * carrier decision can be correlated with the PCS state.
-+	 */
-+	{
-+		int st1 = zx279133_xpcs_read(eth, MDIO_MMD_PCS, MDIO_STAT1);
-+		int c1 = zx279133_xpcs_read(eth, MDIO_MMD_PCS, MDIO_CTRL1);
-+		int st = zx279133_xpcs_read(eth, MDIO_MMD_PCS,
-+					    ZX279133_XPCS_VR_XS_PCS_DIG_STS);
-+		int st2 = zx279133_xpcs_read(eth, MDIO_MMD_PCS, MDIO_STAT2);
-+		int dg1 = zx279133_xpcs_read(eth, MDIO_MMD_VEND2,
-+					     ZX279133_XPCS_VR_MII_DIG_CTRL1);
-+
-+		dev_info(eth->dev,
-+			 "XPCS10G diag: STAT1=%#x STAT2=%#x CTRL1=%#x DIG_STS=%#x MII_DIG1=%#x\n",
-+			 st1, st2, c1, st, dg1);
-+	}
-+
-+	/* vendor LPOWER pulse, ~27 ms. */
++	/* vendor LPOWER pulse, ~214 ms. */
 +	control = zx279133_xpcs_read(eth, MDIO_MMD_PCS, MDIO_CTRL1);
 +	if (control < 0)
 +		return control;
@@ -300,7 +238,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  static int zx279133_mac_prepare(struct phylink_config *config,
  				unsigned int mode, phy_interface_t interface)
  {
-@@ -375,9 +480,24 @@
+@@ -375,9 +462,24 @@
  	int restore_ret;
  	int ret;
  
@@ -327,7 +265,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  	    interface != PHY_INTERFACE_MODE_SGMII)
  		return -EOPNOTSUPP;
  
-@@ -399,6 +519,13 @@
+@@ -399,6 +501,13 @@
  		eth->serdes_interface = interface;
  		eth->host_interface = interface;
  		usleep_range(2000, 2500);
@@ -341,7 +279,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  		return 0;
  	}
  
-@@ -425,7 +552,8 @@
+@@ -425,7 +534,8 @@
  			       const struct phylink_link_state *state)
  {
  	/* XMAC1 is programmed by mac_link_up() once link parameters resolve. */
@@ -351,32 +289,12 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  	    state->interface != PHY_INTERFACE_MODE_SGMII)
  		return;
  }
-@@ -528,27 +656,74 @@
+@@ -528,27 +638,54 @@
  		zx279133_xmac_stats_start(eth);
  }
  
 -static int zx279133_xmac_2500basex_init(struct zx279133_eth *eth)
 -{
-+static int zx279133_xpcs_10gbaser_quirk(struct zx279133_eth *eth)
-+{
-+	int control;
-+	int ret;
-+
-+	ret = zx279133_xpcs_write(eth, MDIO_MMD_PCS, MDIO_CTRL2, 0);
-+	if (ret)
-+		return ret;
-+	control = zx279133_xpcs_read(eth, MDIO_MMD_PCS, MDIO_CTRL1);
-+	if (control < 0)
-+		return control;
-+	ret = zx279133_xpcs_write(eth, MDIO_MMD_PCS, MDIO_CTRL1,
-+				   control | MDIO_CTRL1_LPOWER);
-+	if (ret)
-+		return ret;
-+	usleep_range(1000, 1100);
-+	return zx279133_xpcs_write(eth, MDIO_MMD_PCS, MDIO_CTRL1,
-+				   control & ~MDIO_CTRL1_LPOWER);
-+}
-+
 +static int zx279133_xmac_baser_init(struct zx279133_eth *eth,
 +				    phy_interface_t interface)
 +{
@@ -431,7 +349,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  	gate = readl(eth->base + 0x00b8);
  	if (gate & BIT(4))
  		writel(gate & ~BIT(4), eth->base + 0x00b8);
-@@ -627,11 +802,21 @@
+@@ -627,11 +764,21 @@
  	struct zx279133_eth *eth = container_of(config, struct zx279133_eth,
  					       phylink_config);
  
@@ -454,7 +372,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  	return zx279133_xpcs_set_bypass(eth, true);
  }
  
-@@ -644,9 +829,17 @@
+@@ -644,9 +791,17 @@
  
  	mutex_lock(&eth->xmac_lock);
  	WRITE_ONCE(eth->primary_link_up, false);
@@ -473,7 +391,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  	zx279133_wan_port_schedule_sync(eth);
  }
  
-@@ -687,18 +880,33 @@
+@@ -687,18 +842,33 @@
  				"SGMII XMAC initialization failed: %d\n", ret);
  			goto out_unlock;
  		}
@@ -511,7 +429,7 @@ Boards without these DT properties see zero behavioral or ERAM/PPU change.
  			goto out_unlock;
  		}
  	}
-@@ -711,6 +919,7 @@
+@@ -711,6 +881,7 @@
  
  out_unlock:
  	mutex_unlock(&eth->xmac_lock);

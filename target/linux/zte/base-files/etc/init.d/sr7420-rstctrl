@@ -11,6 +11,11 @@ START=10
 STOP=99
 
 start() {
+	case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+	""|zte,zx279133-sr7420) ;;
+	*) return 0 ;;
+	esac
+
 	devmem 0x10e10208 32 0x131
 
 	# Clear the U-Boot boot-attempt counter (U-Boot-level A/B fallback,

@@ -11,10 +11,9 @@ The downstream cnss2 driver reads a per-card board id from device tree
 still reports 0xff (vendor dmesg: target cap board_id 0xff yet bdwlan.b01 /
 bdwlan.b02 are downloaded).
 
-Add an opt-in DT property on the PCI device node that overrides only the
-board name used for board-2.bin lookup.  QMI messages (including the BDF
-download file_id) are left untouched; cards without the property keep the
-old behaviour.
+Add an opt-in DT property on the PCI device node that overrides the board
+name used for board-2.bin lookup and the QMI board id/file_id, leaving the
+QMI protocol untouched; cards without the property keep the old behaviour.
 
 Tested-on: QCN9274 hw2.0 on ZX279133 (SR7420)
 Signed-off-by: doaster-fei <370551777+doaster-fei@users.noreply.github.com>

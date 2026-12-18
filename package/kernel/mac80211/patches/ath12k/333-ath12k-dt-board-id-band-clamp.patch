@@ -1,7 +1,7 @@
 From: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
 Subject: [PATCH] wifi: ath12k: force per-card band from DT board id
 
-QCN9224 cards with an unprogrammed OTP report the full 2.4 GHz + 5 GHz
+QCN6224 cards with an unprogrammed OTP report the full 2.4 GHz + 5 GHz
 supported_bands set for every pdev in the service-ready-ext message, so
 both cards come up as 5 GHz only.  The vendor cnss2 driver feeds the
 board id from DT before the firmware is loaded and the firmware then
@@ -30,7 +30,7 @@ Signed-off-by: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
  	supported_bands = le32_to_cpu(mac_caps->supported_bands);
  
 +	/*
-+	 * SR7420: QCN9224 cards with an unprogrammed OTP report the full
++	 * SR7420: QCN6224 cards with an unprogrammed OTP report the full
 +	 * 2.4 GHz + 5 GHz band set for every pdev in the service-ready-ext
 +	 * message, so both cards come up as 5 GHz.  The vendor cnss2 driver
 +	 * feeds the board id from DT before the firmware is loaded and the

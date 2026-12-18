@@ -2,7 +2,7 @@ From: Fall Fall <fallfx@outlook.com>
 Subject: [PATCH] wifi: ath12k: add DT-gated ZTE Stock Direct WOE offload
 
 Add Stock Direct REO8 + TCL3/WBM4 wireless hardware offload client for
-ZX279133 QCN9224 endpoints marked with zte,woe-offload in Device Tree.
+ZX279133 QCN6224/QCN9224 endpoints marked with zte,woe-offload in Device Tree.
 
 Signed-off-by: Fall Fall <fallfx@outlook.com>
 ---

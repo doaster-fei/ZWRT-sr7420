@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Read-only extraction of QCN9224 BDF / per-device RF calibration from the ZTE
+# Read-only extraction of QCN6224/QCN9224 BDF / per-device RF calibration from the ZTE
 # "wlan" or "wifi" JFFS2 MTD partition.
 
 [ -n "$FIRMWARE" ] || exit 0

@@ -5,7 +5,7 @@
  *   - 1 GiB RAM, 256 MiB SPI-NAND with the vendor dual-slot layout
  *   - RTL8372N switch (4x 2.5G PHY, XMAC0)
  *   - 10G SFP+ on XMAC1 (PON SerDes + XPCS1)
- *   - two QCN9224 Wi-Fi 7 cards on the SoC PCIe controllers, WSI-grouped
+ *   - two QCN6224 Wi-Fi 7 cards on the SoC PCIe controllers, WSI-grouped
  *     into one MLD
  *   - console on ttyAMA0
  */
@@ -50,7 +50,7 @@
 		#size-cells = <2>;
 		ranges;
 
-		/* Two QCN9224 (qcn9274 hw2.0) cards each request a 28 MiB
+		/* Two QCN6224 (qcn9274 hw2.0) cards each request a 28 MiB
 		 * HOST_DDR DMA region (plus MLO/pageable and 512 KiB MHI
 		 * segments).  The config default CONFIG_CMA_SIZE_MBYTES=32 is
 		 * consumed entirely by the first card.  A 128 MiB pool was
@@ -163,7 +163,7 @@
 	memory-region = <&bmu_reserved>, <&se_hash_reserved>, <&idm_reserved>,
 			<&se_ddr_reserved>;
 	memory-region-names = "bmu", "se-hash", "idm", "se-ddr";
-	/* QCN9224 offload path uses 32-byte QMG extended descriptors. */
+	/* QCN6224 offload path uses 32-byte QMG extended descriptors. */
 	zte,woe-ext-desc-32b;
 	/*
 	 * SR7420 layout: XMAC1 drives the 10G SFP+ cage (eth4) through the
@@ -407,7 +407,7 @@
 };
 
 /*
- * Two QCA QCN9224 Wi-Fi 7 cards (PCI 17cb:1109, QCN9274 hw2.0) on the two
+ * Two QCA QCN6224 Wi-Fi 7 cards (PCI 17cb:1109, QCN9274 hw2.0) on the two
  * SoC PCIe controllers.  Enable the controllers and their MSI parents for
  * ath12k; PERST# and the shared PHY reset are handled by the PCIe driver.
  */
@@ -493,7 +493,7 @@
 
 &pcie1 {
 	bus-range = <0x00 0xff>;
-	/* Both QCN9224 cards run at Gen3. */
+	/* Both QCN6224 cards run at Gen3. */
 	max-link-speed = <3>;
 	clocks = <&topcrm ZX279133_TOPCRM_CLK_PCIE_PCLK>,
 		 <&topcrm ZX279133_TOPCRM_CLK_PCIE_CCI_ACLK>,

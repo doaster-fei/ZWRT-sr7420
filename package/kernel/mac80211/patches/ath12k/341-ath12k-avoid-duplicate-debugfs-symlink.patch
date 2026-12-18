@@ -1,7 +1,7 @@
 From: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
 Subject: [PATCH] wifi: ath12k: avoid duplicate ath12k debugfs symlink with shared wiphy
 
-In single-wiphy configurations (e.g. two QCN9224 radios grouped by
+In single-wiphy configurations (e.g. two QCN6224 radios grouped by
 WSI/MLO) ath12k_debugfs_register() runs once per radio, but each call
 creates the same "ath12k" symlink under hw->wiphy->debugfsdir.  The
 second radio logs:

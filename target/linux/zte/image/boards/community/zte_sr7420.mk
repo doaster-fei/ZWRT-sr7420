@@ -5,7 +5,7 @@
 #    vendor dual-slot layout (firmware-slot1/2) and the read-only
 #    bootloader/tags/wifi/usercfg/defcfg partitions.
 #  - RTL8372N 4x2.5G DSA switch on XMAC0, 10G SFP+ cage on XMAC1 (PON
-#    SerDes + XPCS1), two QCN9224 (QCN9274 hw2.0) Wi-Fi 7 cards on the
+#    SerDes + XPCS1), two QCN6224 (QCN9274 hw2.0) Wi-Fi 7 cards on the
 #    SoC PCIe controllers.
 #  - Vendor U-Boot boots a kernel-only FIT from the active slot; the
 #    squashfs rootfs is a separate segment of the vendor image.  The

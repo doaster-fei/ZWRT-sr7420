@@ -1,7 +1,7 @@
 From: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
 Subject: [PATCH] wifi: ath12k: let DT select the board-2.bin entry (qcom,ath12k-board-id)
 
-QCN9274/QCN9224 cards whose OTP is not programmed report board_id 0xff in
+QCN9274/QCN6224 cards whose OTP is not programmed report board_id 0xff in
 the QMI target capability response.  ath12k then looks up
 "bus=pci,qmi-chip-id=0,qmi-board-id=255" in board-2.bin, which normally only
 exists as a regdb entry, so the BDF download fails with -12.
@@ -27,7 +27,7 @@ Signed-off-by: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
  		return ret;
  	}
  
-+	/* Some boards (e.g. QCN9274/QCN9224 with an unprogrammed OTP) report
++	/* Some boards (e.g. QCN9274/QCN6224 with an unprogrammed OTP) report
 +	 * board_id 0xff in the QMI target capability response, which normally
 +	 * only matches a regdb entry in board-2.bin.  Allow DT to select the
 +	 * real per-card board entry without touching the QMI protocol:

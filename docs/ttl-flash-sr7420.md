@@ -4,7 +4,7 @@
 - **Target Profile**：`zte_zxslc-sr7420`
 - **适配基线**：ZWRT v4.0（`ZFP V4.0` + 7 包解耦用户态；社区机型通配加载）
 - **验证状态**：v4.0 已实机验证（启动、warm reboot、10G SFP+ 建链与 iperf3 吞吐、RTL8372N DSA、ath12k 双频/MLO 热切换、overlay 持久化、LED/按键驱动、CPU 频率调节、T1 trial 时序、U-Boot 白名单、坏内核 bootfail 3 次回退与 A CLI `fw_flashing` 恢复、`zwrt-ppu-selftest --all` FAIL=0）；WiFi 客户端吞吐与 2.5G 对端吞吐未在 v4.0 上重复测试
-- **硬件规格**：`ZX279133`（2× Cortex-A53 + 8 核 NPU）、1 GiB DDR、256 MiB SPI-NAND（Winbond W25N02KV）、`RTL8372N` 4× 2.5G RJ45（DSA `lan1`~`lan4`）+ 1× 10G SFP+（`eth4`，`XMAC1` 10GBASE-R）+ 2× Qualcomm QCN9224 Wi-Fi 7（`ath12k`）+ USB 3.0；前面板红/白状态灯、3 块 RGB 灯板（`PY32F030` MCU @ i2c0 `0x38`）与 reset / WPS 按键
+- **硬件规格**：`ZX279133`（2× Cortex-A53 + 8 核 NPU）、1 GiB DDR、256 MiB SPI-NAND（Winbond W25N02KV）、`RTL8372N` 4× 2.5G RJ45（DSA `lan1`~`lan4`）+ 1× 10G SFP+（`eth4`，`XMAC1` 10GBASE-R）+ 2× Qualcomm QCN6224 Wi-Fi 7（`ath12k` 识别为 QCN9274 hw2.0）+ USB 3.0；前面板红/白状态灯、3 块 RGB 灯板（`PY32F030` MCU @ i2c0 `0x38`）与 reset / WPS 按键
 - **引导 / 分区特点**：原厂双槽（A/B 各 80 MiB，固件版本头固定在 `slot + 0x43E0000`），`cspboot`/U-Boot 按版本头 `serial` 选槽；**ZWRT 安装在 B 槽，A 槽保留原厂固件作为回退槽**；镜像内嵌 patched8 U-Boot（必须在白名单内）
 
 > [!NOTE]

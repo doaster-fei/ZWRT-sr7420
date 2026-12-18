@@ -1609,7 +1609,9 @@ static int cmd_flash_single(const char *dev, const char *path)
 	serial = max_serial();
 	if (slot_scan(&m, &cur_serial) >= 0 && cur_serial > serial)
 		serial = cur_serial;
-	serial += 1;
+	if (serial == 0xffffffffu)
+		fail("the slot serial counter is exhausted");
+	serial++;
 
 	fprintf(stderr, "flashing single slot %s (start %#x), serial %u, body %#x, fs %#x\n",
 		devpath, slot_ofs, serial, p.body_len, rd32(p.hdr, H_FS_SIZE));

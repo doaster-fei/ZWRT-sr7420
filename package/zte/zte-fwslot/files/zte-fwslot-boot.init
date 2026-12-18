@@ -26,7 +26,7 @@ board_ok() {
 	local board
 
 	board=$(cat /tmp/sysinfo/board_name 2>/dev/null)
-	[ -z "$board" ] || [ "$board" = "zte,zx279133-sr7420" ]
+	[ "$board" = "zte,zx279133-sr7420" ]
 }
 
 boot() {

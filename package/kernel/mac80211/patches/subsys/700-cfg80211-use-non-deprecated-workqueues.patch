@@ -88,18 +88,15 @@ Signed-off-by: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
  	spin_unlock_bh(&rdev->mgmt_registrations_lock);
 --- a/net/wireless/nl80211.c
 +++ b/net/wireless/nl80211.c
-@@ -21947,9 +21947,9 @@
+@@ -21965,7 +21965,7 @@
  
  			if (wdev->owner_nlportid == notify->portid) {
  				wdev->nl_owner_dead = true;
 -				schedule_work(&rdev->destroy_work);
 +				cfg80211_schedule_work(&rdev->destroy_work);
  			} else if (wdev->conn_owner_nlportid == notify->portid) {
--				schedule_work(&wdev->disconnect_wk);
-+				cfg80211_schedule_work(&wdev->disconnect_wk);
- 			}
- 
- 			cfg80211_release_pmsr(wdev, notify->portid);
+ 				wiphy_work_queue(wdev->wiphy,
+ 						 &wdev->disconnect_wk);
 --- a/net/wireless/reg.c
 +++ b/net/wireless/reg.c
 @@ -522,7 +522,7 @@

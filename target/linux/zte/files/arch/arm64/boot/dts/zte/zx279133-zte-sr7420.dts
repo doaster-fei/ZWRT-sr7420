@@ -72,11 +72,6 @@
 			no-map;
 		};
 
-		se_ddr_reserved: buffer@9b500000 {
-			reg = <0x0 0x9b500000 0x0 0x02000000>;
-			no-map;
-		};
-
 		ipsec_reserved: buffer@9d500000 {
 			reg = <0x0 0x9d500000 0x0 0x200000>;
 			no-map;
@@ -160,9 +155,8 @@
 };
 
 &nppt {
-	memory-region = <&bmu_reserved>, <&se_hash_reserved>, <&idm_reserved>,
-			<&se_ddr_reserved>;
-	memory-region-names = "bmu", "se-hash", "idm", "se-ddr";
+	memory-region = <&bmu_reserved>, <&se_hash_reserved>, <&idm_reserved>;
+	memory-region-names = "bmu", "se-hash", "idm";
 	/* QCN6224 offload path uses 32-byte QMG extended descriptors. */
 	zte,woe-ext-desc-32b;
 	/*

@@ -67,6 +67,10 @@ if [ "$marker" != "2" ] && ! { [ "$marker" = "1" ] && [ -n "$lan_ip" ] && [ "$la
 	uci -q get dhcp.lan >/dev/null || uci set dhcp.lan=dhcp
 	uci set dhcp.lan.interface='lan'
 	uci set dhcp.lan.dhcpv4='server'
+	# odhcpd normally only does IPv6/RA here; a stale maindhcp=1 would
+	# make dnsmasq disable DHCPv4 while odhcpd-ipv6only cannot serve it.
+	uci -q get dhcp.odhcpd >/dev/null || uci set dhcp.odhcpd=odhcpd
+	uci set dhcp.odhcpd.maindhcp='0'
 	uci -q delete dhcp.lan.ignore
 	uci commit network
 	uci commit dhcp

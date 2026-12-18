@@ -39,6 +39,10 @@ legacy_owns() {
 	local board
 
 	board=$(cat /tmp/sysinfo/board_name 2>/dev/null)
+	# On a real device tree, a missing board_name means we cannot prove this is
+	# SR7420: fail closed.  Host tests (no /proc/device-tree) keep the empty
+	# placeholder working.
+	[ -n "$board" ] || [ ! -e /proc/device-tree ] || return 1
 	[ -z "$board" ] || [ "$board" = "zte,zx279133-sr7420" ] || return 1
 	sr7420_led_active && return 1
 	[ "$(sr7420_led_mode)" = takeover ] && return 1

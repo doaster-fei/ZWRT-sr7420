@@ -8,6 +8,7 @@
 # the same i2c0 0x38 MCU on every fresh install/sysupgrade.
 
 board="$(cat /tmp/sysinfo/board_name 2>/dev/null)"
+[ -n "$board" ] || [ ! -e /proc/device-tree ] || exit 0
 [ -z "$board" ] || [ "$board" = "zte,zx279133-sr7420" ] || exit 0
 
 LEDBOARD_INIT="${SR7420_LED_LEGACY_INIT:-/etc/init.d/ledboard}"

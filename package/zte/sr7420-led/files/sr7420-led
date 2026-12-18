@@ -42,6 +42,9 @@ CONF="sr7420-led"
 LED_ROOT="${SR7420_LED_ROOT:-/sys/class/leds}"
 FRAME_GLOB="${SR7420_LED_FRAME_GLOB:-/sys/bus/i2c/devices/*-0038/frame}"
 STATE_DIR="${SR7420_LED_STATE_DIR:-/var/run/sr7420-led}"
+LEGACY_RC_GLOB="${SR7420_LED_LEGACY_RC_GLOB:-/etc/rc.d/S*ledboard}"
+LEGACY_INIT="${SR7420_LED_LEGACY_INIT:-/etc/init.d/ledboard}"
+LEGACY_HOTPLUG="${SR7420_LED_LEGACY_HOTPLUG:-/etc/hotplug.d/iface/90-ledboard}"
 SCENE_ORDER="starting startup speedup night highload attacked mesh offline nobreak"
 OFF_FRAME="fe00000000040000"
 # Retries for the MCU frame write (see frame_write): 20 attempts with an
@@ -157,15 +160,81 @@ frame_hex() {
 	printf '%02x%02x%02x%02x%02x%02x0000' "$1" "$2" "$3" "$4" "$5" "$6"
 }
 
-frame_write() {
-	local hex="$1" path attempt=0 delay="$FRAME_RETRY_MS" ok=0
-
-	[ "${#hex}" -eq 16 ] || { err "invalid frame: $hex"; return 1; }
-	case "$hex" in
-	*[!0-9a-fA-F]*) err "invalid frame: $hex"; return 1 ;;
+valid_frame_hex() {
+	[ "${#1}" -eq 16 ] || return 1
+	case "$1" in
+	*[!0-9a-fA-F]*) return 1 ;;
 	esac
+	return 0
+}
+
+# Return the exact error the kernel driver recorded for the last failed
+# frame write (-ENXIO = MCU NACK, -EBUSY/-ETIMEDOUT = bus/controller timeout,
+# ...).  The attribute is optional; older drivers do not export it.
+mcu_last_error() {
+	local path dir
+	path=$(frame_path 2>/dev/null) || return 1
+	dir=${path%/*}
+	[ -r "$dir/last_error" ] || return 1
+	cat "$dir/last_error" 2>/dev/null
+}
+
+# Serialize every user-space writer of the LED MCU (daemon, CLI, hotplug).
+# The kernel driver has its own mutex, but keeping user-space writes apart
+# prevents a slow retry loop from overlapping with another writer and makes
+# the ownership rules deterministic.
+mcu_lock() {
+	local lock="$STATE_DIR/mcu.lock" pid i=0
+
+	state_dir
+	while ! mkdir "$lock" 2>/dev/null; do
+		if [ -r "$lock/pid" ]; then
+			pid=$(cat "$lock/pid" 2>/dev/null)
+			if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+				rm -rf "$lock"
+				continue
+			fi
+		fi
+		i=$((i + 1))
+		[ "$i" -ge 100 ] && return 1
+		sleep_ms 50
+	done
+	printf '%s\n' "$$" > "$lock/pid" 2>/dev/null
+	return 0
+}
+
+mcu_unlock() {
+	rm -rf "$STATE_DIR/mcu.lock" 2>/dev/null
+}
+
+# One frame write without retries.  Used by frame_write (retry wrapper below)
+# and by the daemon's boot/ready retry loop, which applies its own schedule.
+frame_write_once() {
+	local hex="$1" path
+
+	valid_frame_hex "$hex" || { err "invalid frame: $hex"; return 1; }
 	quiet_rgb
 	path=$(frame_path) || { err "LED MCU is not available (no *-0038/frame)"; return 1; }
+	mcu_lock || { err "timed out waiting for the LED MCU lock"; return 1; }
+	# procd sets LD_PRELOAD=/lib/libsetlbf.so for logged services, which
+	# makes stdout unbuffered.  BusyBox printf then splits "%s\n" into two
+	# write() calls; the 16-byte frame is accepted by sysfs but the trailing
+	# newline write returns -EINVAL, so the shell reports a false failure
+	# while the MCU actually applied the frame.  Send one exact 16-byte
+	# write with echo -n (verified single write under libsetlbf).
+	if echo -n "$hex" > "$path" 2>/dev/null; then
+		mcu_unlock
+		return 0
+	fi
+	mcu_unlock
+	return 1
+}
+
+frame_write() {
+	local hex="$1" attempt=0 delay="$FRAME_RETRY_MS" ok=0 last_err
+
+	valid_frame_hex "$hex" || { err "invalid frame: $hex"; return 1; }
+	frame_path >/dev/null 2>&1 || { err "LED MCU is not available (no *-0038/frame)"; return 1; }
 	# The MCU occasionally NACKs or the i2c0 controller times out on the
 	# first frame after a warm reboot.  Retry with backoff; the kernel
 	# driver re-initialises the controller after a timeout, so a retry
@@ -173,7 +242,7 @@ frame_write() {
 	# report a failure once every attempt has been used.
 	while :; do
 		attempt=$((attempt + 1))
-		if printf '%s\n' "$hex" > "$path" 2>/dev/null; then
+		if frame_write_once "$hex"; then
 			[ "$attempt" -gt 1 ] &&
 				log "frame write recovered after $((attempt - 1)) retry(ies): $hex"
 			ok=1
@@ -184,10 +253,11 @@ frame_write() {
 		delay=$((delay * 2))
 		[ "$delay" -gt 5000 ] && delay=5000
 		# The adapter may have been unbound/re-probed during the retry.
-		path=$(frame_path) || break
+		frame_path >/dev/null 2>&1 || break
 	done
 	if [ "$ok" != 1 ]; then
-		log "frame write failed: $hex"
+		last_err=$(mcu_last_error)
+		log "frame write failed: $hex (attempts=$attempt${last_err:+, mcu last_error=$last_err})"
 		err "LED MCU did not accept the frame (i2c write failed)"
 		return 1
 	fi
@@ -215,7 +285,9 @@ quiet_rgb() {
 	[ -e "$d/trigger" ] || return 0
 	trig=$(sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$d/trigger" 2>/dev/null)
 	if [ "$trig" != none ]; then
-		echo none > "$d/trigger" 2>/dev/null
+		if echo none > "$d/trigger" 2>/dev/null; then
+			log "disabled sr7420::rgb trigger '$trig' so raw MCU frames stay authoritative"
+		fi
 	fi
 	return 0
 }
@@ -261,6 +333,35 @@ state_set() {
 
 state_get() {
 	cat "$STATE_DIR/$1" 2>/dev/null
+}
+
+# Only one scene daemon may own the MCU.  A stale lock left by a killed
+# daemon is reclaimed when its PID is no longer alive.
+daemon_try_lock() {
+	local lock="$STATE_DIR/daemon.lock" pid
+
+	state_dir
+	if mkdir "$lock" 2>/dev/null; then
+		printf '%s\n' "$$" > "$lock/pid" 2>/dev/null
+		return 0
+	fi
+	pid=$(cat "$lock/pid" 2>/dev/null)
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+		return 1
+	fi
+	rm -rf "$lock"
+	mkdir "$lock" 2>/dev/null || return 1
+	printf '%s\n' "$$" > "$lock/pid" 2>/dev/null
+	return 0
+}
+
+daemon_unlock() {
+	rm -rf "$STATE_DIR/daemon.lock" 2>/dev/null
+}
+
+daemon_cleanup() {
+	[ "$(state_get control)" = active ] && state_set control inactive
+	daemon_unlock
 }
 
 current_scene() {
@@ -345,6 +446,34 @@ scene_apply() {
 	return 0
 }
 
+# Single-attempt variant used by the daemon's boot/ready retry loop.
+# frame_write() (used by the CLI and hotplug events) already applies the
+# normal retry/backoff schedule.
+scene_apply_once() {
+	local name="$1" en params
+
+	valid_name "$name" || { err "invalid scene name: $name"; return 2; }
+	en=$(uci_get "$CONF.$name.enable")
+	[ -n "$en" ] || { err "unknown scene: $name"; return 2; }
+
+	if [ "$en" = 0 ]; then
+		frame_write_once "$OFF_FRAME" || return 1
+		state_set scene off
+	else
+		params=$(scene_params "$name") || { err "bad scene config: $name"; return 2; }
+		set -- $params
+		frame_write_once "$(frame_hex "$1" "$2" "$3" "$4" "$5" "$6")" || return 1
+		state_set mode "$1"
+		state_set red "$2"
+		state_set green "$3"
+		state_set blue "$4"
+		state_set bright "$5"
+		state_set speed "$6"
+	fi
+	state_set scene "$name"
+	return 0
+}
+
 # ---------------------------------------------------------------------------
 # GPIO (RED/WHITE) helpers
 # ---------------------------------------------------------------------------
@@ -412,7 +541,7 @@ sleep_ms() {
 
 legacy_enabled() {
 	local f
-	for f in /etc/rc.d/S*ledboard; do
+	for f in $LEGACY_RC_GLOB; do
 		[ -e "$f" ] && return 0
 	done
 	return 1
@@ -425,17 +554,20 @@ legacy_mode() {
 # Passive means: the legacy ledboard scripts still own the LED boards, so the
 # automatic scene handling must stay out of the way.  Manual commands always
 # work, which keeps CLI/ubus usable while the migration is being evaluated.
+# "takeover" always makes this tool the owner; "auto" and "ignore" stay
+# passive while the legacy service is still enabled (ignore never means
+# "run both at once").
 is_passive() {
-	[ "$(legacy_mode)" = ignore ] && return 1
 	[ "$(state_get control)" = active ] && return 1
 	legacy_enabled || return 1
+	[ "$(legacy_mode)" = takeover ] && return 1
 	return 0
 }
 
 legacy_disable() {
-	if [ -x /etc/init.d/ledboard ]; then
-		/etc/init.d/ledboard stop >/dev/null 2>&1
-		/etc/init.d/ledboard disable >/dev/null 2>&1
+	if [ -x "$LEGACY_INIT" ]; then
+		"$LEGACY_INIT" stop >/dev/null 2>&1
+		"$LEGACY_INIT" disable >/dev/null 2>&1
 		log "disabled legacy /etc/init.d/ledboard"
 	fi
 	return 0
@@ -478,6 +610,26 @@ apply_event() {
 		return 2
 		;;
 	esac
+}
+
+# One attempt of the boot/ready event; used by the daemon's startup loop.
+# GPIO failures are not fatal for the scene state (for example a board
+# without the optional front-panel LEDs).
+apply_event_once() {
+	case "$1" in
+	boot)
+		scene_apply_once "$(conf_get boot_scene starting)" || return 1
+		gpio_apply_preset "$(conf_get gpio_boot red)" >/dev/null 2>&1
+		;;
+	ready)
+		scene_apply_once "$(conf_get ready_scene startup)" || return 1
+		gpio_apply_preset "$(conf_get gpio_ready white)" >/dev/null 2>&1
+		;;
+	*)
+		apply_event "$1" || return 1
+		;;
+	esac
+	return 0
 }
 
 event_cmd() {
@@ -542,10 +694,12 @@ EOF
 }
 
 status_text() {
-	local frame rgb scene params
+	local frame rgb scene params mcu_err
 	frame=$(frame_path) || frame=""
 	scene=$(current_scene)
 	printf 'MCU: %s\n' "${frame:-offline (no *-0038/frame)}"
+	mcu_err=$(mcu_last_error 2>/dev/null)
+	printf 'mcu-last-error: %s\n' "${mcu_err:-n/a}"
 	printf 'control: %s\n' "$(state_get control)"
 	printf 'scene: %s\n' "$scene"
 	params=$(last_params)
@@ -788,9 +942,48 @@ night_check() {
 	return 0
 }
 
-daemon() {
-	local i=0 delay
+# Retry a boot/ready event until the MCU accepts it.  Unlike frame_write()
+# (which gives up after FRAME_RETRIES and is right for a one-shot CLI or
+# hotplug call), the daemon must eventually apply the scene even when the MCU
+# is late, so it retries with the same capped backoff but without giving up.
+daemon_wait_apply() {
+	local label="$1" event="$2" attempt=0 delay="$FRAME_RETRY_MS" last_err
 
+	while :; do
+		attempt=$((attempt + 1))
+		if ! frame_path >/dev/null 2>&1; then
+			if [ "$attempt" -eq 1 ] || [ $((attempt % 12)) -eq 0 ]; then
+				log "LED MCU frame attribute not available (attempt $attempt); waiting"
+			fi
+			sleep_ms "$delay"
+			delay=$((delay * 2))
+			[ "$delay" -gt 5000 ] && delay=5000
+			continue
+		fi
+		if apply_event_once "$event"; then
+			[ "$attempt" -gt 1 ] &&
+				log "$label scene applied after $((attempt - 1)) retry(ies)"
+			return 0
+		fi
+		if [ "$attempt" -eq 1 ] || [ $((attempt % 12)) -eq 0 ]; then
+			last_err=$(mcu_last_error)
+			log "LED MCU not ready for $label ($event) frame: attempt $attempt${last_err:+, mcu last_error=$last_err}; retrying"
+		fi
+		sleep_ms "$delay"
+		delay=$((delay * 2))
+		[ "$delay" -gt 5000 ] && delay=5000
+	done
+}
+
+daemon() {
+	local i=0 mode delay iters=0
+
+	daemon_try_lock || {
+		log "another sr7420-led daemon already owns the MCU, exiting"
+		return 0
+	}
+	trap daemon_cleanup EXIT
+	trap 'daemon_cleanup; exit 0' INT TERM
 	state_dir
 	state_set control passive
 
@@ -801,32 +994,41 @@ daemon() {
 		sleep_ms 500
 	done
 
-	if [ "$(legacy_mode)" = ignore ] || ! legacy_enabled; then
-		state_set control active
-	elif [ "$(legacy_mode)" = takeover ]; then
-		legacy_disable
-		state_set control active
-	else
+	mode=$(legacy_mode)
+	log "ownership: mode=$mode legacy_service=$(legacy_enabled && echo enabled || echo disabled) legacy_hotplug=$([ -e "$LEGACY_HOTPLUG" ] && echo present || echo absent)"
+
+	# Never drive the MCU while the legacy service is still the owner.  In
+	# auto/ignore mode the daemon stays resident but passive (so procd does
+	# not respawn it in a loop) until the mode becomes takeover or the legacy
+	# service is disabled.
+	if [ "$mode" != takeover ] && legacy_enabled; then
 		state_set control passive
-		log "legacy /etc/init.d/ledboard is enabled: staying passive (run 'sr7420-led legacy takeover')"
-		exit 0
+		log "legacy /etc/init.d/ledboard owns the LEDs (mode=$mode): staying passive (run 'sr7420-led legacy takeover')"
+		while :; do
+			sleep 30
+			mode=$(legacy_mode)
+			[ "$mode" = takeover ] && break
+			legacy_enabled || break
+		done
+		log "legacy ledboard no longer owns the LEDs, taking over"
 	fi
 
-	if ! frame_path >/dev/null 2>&1; then
-		log "LED MCU frame attribute not found, nothing to drive"
-		exit 0
-	fi
+	[ "$mode" = takeover ] && legacy_enabled && legacy_disable
 
 	state_set control active
 	state_set night 0
-	apply_event boot
+	daemon_wait_apply boot boot
 	delay=$(opt_num "$(conf_get ready_delay 8)" 8 0 600)
 	sleep "$delay"
-	apply_event ready
+	daemon_wait_apply ready ready
 
 	while :; do
 		sleep 60
 		night_check
+		if [ -n "${SR7420_LED_TEST_ITERS:-}" ]; then
+			iters=$((iters + 1))
+			[ "$iters" -ge "$SR7420_LED_TEST_ITERS" ] && break
+		fi
 	done
 }
 

@@ -14,28 +14,76 @@ START=99
 STOP=10
 USE_PROCD=0
 
-FRAME_GLOB="/sys/bus/i2c/devices/*-0038/frame"
+FRAME_GLOB="${SR7420_LED_FRAME_GLOB:-/sys/bus/i2c/devices/*-0038/frame}"
+STATE_DIR="${SR7420_LED_STATE_DIR:-/var/run/sr7420-led}"
+LEGACY_RC_GLOB="${SR7420_LED_LEGACY_RC_GLOB:-/etc/rc.d/S*ledboard}"
+PIDFILE="${SR7420_LEDBOARD_PIDFILE:-/var/run/ledboard.pid}"
+
+log() { logger -t ledboard "$*" 2>/dev/null; }
+
+sr7420_led_mode() {
+	local mode
+	mode=$(uci -q get sr7420-led.main.legacy 2>/dev/null)
+	[ -n "$mode" ] || mode=auto
+	printf '%s' "$mode"
+}
+
+sr7420_led_active() {
+	[ "$(cat "$STATE_DIR/control" 2>/dev/null)" = active ]
+}
+
+# The legacy state machine owns the MCU only when sr7420-led has not taken
+# over, is not active, and this service is still enabled.  Taking over removes
+# the rc.d links, so stale/manual invocations stay out of the way.
+legacy_owns() {
+	sr7420_led_active && return 1
+	[ "$(sr7420_led_mode)" = takeover ] && return 1
+	local f
+	for f in $LEGACY_RC_GLOB; do
+		[ -e "$f" ] && return 0
+	done
+	return 1
+}
 
 led_frame() {
 	local f
 	for f in $FRAME_GLOB; do
 		[ -w "$f" ] || continue
-		echo "$1" > "$f" && return 0
+		if echo -n "$1" > "$f" 2>/dev/null; then
+			log "legacy frame $1"
+			return 0
+		fi
 	done
 	return 1
 }
 
 start() {
+	if ! legacy_owns; then
+		log "start skipped: sr7420-led is the LED owner (mode $(sr7420_led_mode))"
+		return 0
+	fi
 	# STARTING: solid red, 100 %, slow
 	led_frame 00ff000064050000 || return 0
+	[ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
 	(
 		sleep 8
+		# Do not let a delayed frame overwrite the new owner's scene.
+		legacy_owns || exit 0
 		# STARTUP: flowing white, 100 %, slow
 		led_frame 04ffffff64050000
 	) &
+	echo $! > "$PIDFILE"
 }
 
 stop() {
-	# all off
-	led_frame fe00000000040000
+	if [ -f "$PIDFILE" ]; then
+		kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
+		rm -f "$PIDFILE"
+	fi
+	if legacy_owns; then
+		# all off
+		led_frame fe00000000040000
+	else
+		log "off frame skipped: sr7420-led is the LED owner (mode $(sr7420_led_mode))"
+	fi
 }

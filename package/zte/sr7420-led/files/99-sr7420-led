@@ -60,18 +60,19 @@ legacy=$(uci -q get sr7420-led.main.legacy)
 
 case "$legacy" in
 ignore)
+	logger -t sr7420-led 'legacy=ignore: keeping /etc/init.d/ledboard as owner, sr7420-led stays passive while it is enabled'
 	;;
 takeover)
 	if [ -x /etc/init.d/ledboard ]; then
 		/etc/init.d/ledboard stop >/dev/null 2>&1
 		/etc/init.d/ledboard disable >/dev/null 2>&1
 	fi
+	logger -t sr7420-led 'legacy=takeover: /etc/init.d/ledboard disabled, scenes driven by sr7420-led'
 	;;
 *)
 	# auto: only take over when the MCU is actually reachable, otherwise the
 	# known-good legacy scripts keep running.
-	if [ "$frame_ok" = 1 ] && [ -x /etc/init.d/ledboard ] &&
-	   ls /etc/rc.d/S*ledboard >/dev/null 2>&1; then
+	if [ "$frame_ok" = 1 ] && [ -x /etc/init.d/ledboard ]; then
 		/etc/init.d/ledboard stop >/dev/null 2>&1
 		/etc/init.d/ledboard disable >/dev/null 2>&1
 		uci -q set sr7420-led.main.legacy='takeover'

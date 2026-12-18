@@ -16,10 +16,14 @@ set -u
 
 TESTDIR=$(cd "$(dirname "$0")" && pwd)
 PKGDIR=$(dirname "$TESTDIR")
+REPO=$(cd "$PKGDIR/../../.." && pwd)
 FILES=$PKGDIR/files
 LIVE=$FILES/sr7420-led
 RPCD=$FILES/luci.sr7420-led
 CONFIG=$FILES/sr7420-led.config
+BASE_LEDBOARD=$REPO/target/linux/zte/base-files/etc/init.d/ledboard
+BASE_HOTPLUG=$REPO/target/linux/zte/base-files/etc/hotplug.d/iface/90-ledboard
+BASE_UCI_LEDBOARD=$REPO/target/linux/zte/base-files/etc/uci-defaults/99-ledboard
 
 TMP=$(mktemp -d /tmp/sr7420-led-test.XXXXXX) || exit 1
 trap 'rm -rf "$TMP"' EXIT INT TERM
@@ -203,6 +207,27 @@ env_common() {
 
 led() { env_common sh "$LIVE" "$@"; }
 rpcd() { env_common sh "$RPCD" "$@"; }
+
+LEGACY=$TMP/legacy
+mkdir -p "$LEGACY/rc.d" "$LEGACY/init.d"
+cat > "$LEGACY/init.d/ledboard" <<'EOF'
+#!/bin/sh
+echo "$1" >> "$SR7420_LEGACY_INIT_LOG"
+EOF
+chmod +x "$LEGACY/init.d/ledboard"
+
+legacy_env_common() {
+	env_common env \
+		SR7420_LED_LEGACY_RC_GLOB="$LEGACY/rc.d/S*ledboard" \
+		SR7420_LED_LEGACY_INIT="$LEGACY/init.d/ledboard" \
+		SR7420_LED_LEGACY_HOTPLUG="$LEGACY/hotplug" \
+		SR7420_LEGACY_INIT_LOG="$TMP/legacy-init.log" \
+		"$@"
+}
+
+ledlib() {
+	legacy_env_common sh -c 'SR7420_LED_LIB=1 . "$0"; "$@"' "$LIVE" "$@"
+}
 
 PASS=0
 FAIL=0
@@ -391,6 +416,183 @@ if [ -n "${SR7420_TEST_DUMP:-}" ]; then
 	mkdir -p "$SR7420_TEST_DUMP"
 	cp "$TMP/config.json" "$TMP/status.json" "$SR7420_TEST_DUMP/"
 fi
+
+echo '== legacy ownership / single-owner arbitration =='
+: > "$TMP/legacy-init.log"
+rm -f "$LEGACY/rc.d"/S*ledboard "$STATE/control"
+touch "$LEGACY/rc.d/S99ledboard"
+led set-global legacy auto >/dev/null 2>&1
+check 'auto + legacy enabled -> passive' 'passive' "$(ledlib is_passive && echo passive || echo active)"
+led set-global legacy ignore >/dev/null 2>&1
+check 'ignore + legacy enabled -> passive (never dual-owner)' 'passive' "$(ledlib is_passive && echo passive || echo active)"
+led set-global legacy takeover >/dev/null 2>&1
+check 'takeover -> active' 'active' "$(ledlib is_passive && echo passive || echo active)"
+led set-global legacy auto >/dev/null 2>&1
+rm -f "$LEGACY/rc.d"/S*ledboard
+check 'auto + legacy disabled -> active' 'active' "$(ledlib is_passive && echo passive || echo active)"
+touch "$LEGACY/rc.d/S99ledboard"
+ledlib legacy_disable >/dev/null 2>&1
+check 'legacy_disable calls stop and disable' 'stop disable' "$(tr '\n' ' ' < "$TMP/legacy-init.log" | sed 's/ $//')"
+rm -f "$LEGACY/rc.d"/S*ledboard
+
+echo '== legacy hotplug 90-ledboard ownership guard =='
+GHUB=$TMP/guard
+mkdir -p "$GHUB/rc.d" "$GHUB/state"
+: > "$GHUB/frame"
+hotplug_run() {
+	env_common env \
+		SR7420_LED_FRAME_GLOB="$GHUB/frame" \
+		SR7420_LED_STATE_DIR="$GHUB/state" \
+		SR7420_LED_LEGACY_RC_GLOB="$GHUB/rc.d/S*ledboard" \
+		ACTION="$1" INTERFACE="$2" \
+		sh "$BASE_HOTPLUG"
+}
+led set-global legacy auto >/dev/null 2>&1
+: > "$GHUB/frame"; rm -f "$GHUB/rc.d"/S* "$GHUB/state/control"
+hotplug_run ifup wan
+check '90-ledboard no-op when legacy service disabled' '' "$(cat "$GHUB/frame")"
+touch "$GHUB/rc.d/S99ledboard"
+hotplug_run ifup wan
+check '90-ledboard writes while legacy owns' '04ffffff64050000' "$(cat "$GHUB/frame")"
+: > "$GHUB/frame"; echo active > "$GHUB/state/control"
+hotplug_run ifup wan
+check '90-ledboard stays out when sr7420-led is active' '' "$(cat "$GHUB/frame")"
+rm -f "$GHUB/state/control"; led set-global legacy takeover >/dev/null 2>&1
+hotplug_run ifup wan
+check '90-ledboard stays out in takeover mode' '' "$(cat "$GHUB/frame")"
+led set-global legacy auto >/dev/null 2>&1
+
+echo '== legacy init /etc/init.d/ledboard ownership guard =='
+init_run() {
+	env_common env \
+		SR7420_LED_FRAME_GLOB="$GHUB/frame" \
+		SR7420_LED_STATE_DIR="$GHUB/state" \
+		SR7420_LED_LEGACY_RC_GLOB="$GHUB/rc.d/S*ledboard" \
+		SR7420_LEDBOARD_PIDFILE="$GHUB/ledboard.pid" \
+		sh -c '. "$0"; "$@"' "$BASE_LEDBOARD" "$@"
+}
+: > "$GHUB/frame"; echo active > "$GHUB/state/control"; touch "$GHUB/rc.d/S99ledboard"
+init_run start
+check 'ledboard start skipped while sr7420-led is active' '' "$(cat "$GHUB/frame")"
+rm -f "$GHUB/state/control"; led set-global legacy takeover >/dev/null 2>&1
+init_run start
+check 'ledboard start skipped in takeover mode' '' "$(cat "$GHUB/frame")"
+led set-global legacy auto >/dev/null 2>&1
+: > "$GHUB/frame"
+init_run stop
+check 'ledboard stop sends off frame while legacy owns' 'fe00000000040000' "$(cat "$GHUB/frame")"
+: > "$GHUB/frame"; echo active > "$GHUB/state/control"
+init_run stop
+check 'ledboard stop does not clobber active sr7420-led' '' "$(cat "$GHUB/frame")"
+rm -f "$GHUB/state/control"
+
+echo '== uci-defaults 99-ledboard guard =='
+UCI_LED=$TMP/uci-led
+mkdir -p "$UCI_LED/init.d" "$UCI_LED/sys"
+cat > "$UCI_LED/init.d/ledboard" <<'EOF'
+#!/bin/sh
+echo "$1" >> "$SR7420_LEGACY_INIT_LOG"
+EOF
+chmod +x "$UCI_LED/init.d/ledboard"
+printf '#!/bin/sh\nexit 0\n' > "$UCI_LED/sr7420-led"
+chmod +x "$UCI_LED/sr7420-led"
+: > "$UCI_LED/sys/frame"
+run_99_ledboard() {
+	env_common env \
+		SR7420_LED_LEGACY_INIT="$UCI_LED/init.d/ledboard" \
+		SR7420_LED_BIN="$UCI_LED/sr7420-led" \
+		SR7420_LED_FRAME_GLOB="$UCI_LED/sys/frame" \
+		SR7420_LEGACY_INIT_LOG="$TMP/uci-led.log" \
+		sh "$BASE_UCI_LEDBOARD"
+}
+: > "$TMP/uci-led.log"; led set-global legacy takeover >/dev/null 2>&1; run_99_ledboard
+check '99-ledboard disables legacy in takeover mode' 'disable' "$(cat "$TMP/uci-led.log")"
+: > "$TMP/uci-led.log"; led set-global legacy auto >/dev/null 2>&1; run_99_ledboard
+check '99-ledboard disables legacy in auto mode when MCU frame exists' 'disable' "$(cat "$TMP/uci-led.log")"
+: > "$TMP/uci-led.log"; rm -f "$UCI_LED/sys/frame"; run_99_ledboard
+check '99-ledboard keeps legacy enabled in auto mode without MCU node' 'enable' "$(cat "$TMP/uci-led.log")"
+: > "$UCI_LED/sys/frame"; : > "$TMP/uci-led.log"; led set-global legacy ignore >/dev/null 2>&1; run_99_ledboard
+check '99-ledboard keeps legacy enabled in ignore mode' 'enable' "$(cat "$TMP/uci-led.log")"
+led set-global legacy auto >/dev/null 2>&1
+
+echo '== daemon boot/ready retry and single-instance lock =='
+FASTBIN=$TMP/fastbin
+mkdir -p "$FASTBIN"
+printf '#!/bin/sh\nexit 0\n' > "$FASTBIN/sleep"
+printf '#!/bin/sh\nexit 0\n' > "$FASTBIN/usleep"
+chmod +x "$FASTBIN/sleep" "$FASTBIN/usleep"
+DTEST=$TMP/daemon-state
+cat > "$TMP/daemon-case.sh" <<'EOF'
+#!/bin/sh
+SR7420_LED_LIB=1
+. "$SR7420_LED_BIN"
+boot_fails=2
+ready_fails=1
+frame_write_once() {
+	hex="$1"
+	printf '%s\n' "$hex" >> "$ATTEMPT_LOG"
+	case "$hex" in
+	00ff000064050000)
+		if [ "$boot_fails" -gt 0 ]; then
+			boot_fails=$((boot_fails - 1))
+			return 1
+		fi
+		;;
+	04ffffff64050000)
+		if [ "$ready_fails" -gt 0 ]; then
+			ready_fails=$((ready_fails - 1))
+			return 1
+		fi
+		;;
+	esac
+	printf '%s\n' "$hex" >> "$OK_LOG"
+	return 0
+}
+daemon
+EOF
+daemon_test_env() {
+	env_common env \
+		PATH="$FASTBIN:$BIN:$PATH" \
+		SR7420_LED_STATE_DIR="$DTEST" \
+		SR7420_LED_LEGACY_RC_GLOB="$TMP/no-such-ledboard/S*ledboard" \
+		SR7420_LED_LEGACY_INIT="$TMP/no-such-ledboard/ledboard" \
+		SR7420_LED_LEGACY_HOTPLUG="$TMP/no-such-hotplug" \
+		SR7420_LED_TEST_ITERS=1 \
+		SR7420_LED_BIN="$LIVE" \
+		ATTEMPT_LOG="$TMP/daemon-attempts" \
+		OK_LOG="$TMP/daemon-ok" \
+		"$@"
+}
+# Restore the two scenes the earlier tests edited so the expected frames are
+# the vendor defaults (starting = solid red, startup = flow white).
+led set-scene starting 0 255 0 0 100 5 1 >/dev/null 2>&1
+led set-scene startup 4 255 255 255 100 5 1 >/dev/null 2>&1
+led set-global boot_scene starting >/dev/null 2>&1
+led set-global ready_scene startup >/dev/null 2>&1
+led set-global ready_delay 0 >/dev/null 2>&1
+led set-global legacy auto >/dev/null 2>&1
+rm -rf "$DTEST"; mkdir -p "$DTEST"
+: > "$TMP/daemon-attempts"; : > "$TMP/daemon-ok"; : > "$TMP/syslog"
+daemon_test_env sh "$TMP/daemon-case.sh" >/dev/null 2>&1
+check 'daemon retries the boot frame until the MCU accepts' '3' "$(grep -c '^00ff000064050000$' "$TMP/daemon-attempts")"
+check 'daemon retries the ready frame until the MCU accepts' '2' "$(grep -c '^04ffffff64050000$' "$TMP/daemon-attempts")"
+check 'daemon applies boot then ready' '00ff000064050000 04ffffff64050000' "$(tr '\n' ' ' < "$TMP/daemon-ok" | sed 's/ $//')"
+check 'daemon logs boot retry progress' '1' "$(grep -c 'LED MCU not ready for boot' "$TMP/syslog")"
+check 'daemon logs boot recovery' '1' "$(grep -c 'boot scene applied after 2 retry' "$TMP/syslog")"
+check 'daemon logs ready recovery' '1' "$(grep -c 'ready scene applied after 1 retry' "$TMP/syslog")"
+check 'daemon leaves state scene = startup' 'startup' "$(cat "$DTEST/scene" 2>/dev/null)"
+check 'daemon releases its instance lock on exit' '0' "$([ -e "$DTEST/daemon.lock" ] && echo 1 || echo 0)"
+check 'daemon releases control on exit' 'inactive' "$(cat "$DTEST/control" 2>/dev/null)"
+
+rm -rf "$DTEST"; mkdir -p "$DTEST/daemon.lock"
+printf '%s\n' "$$" > "$DTEST/daemon.lock/pid"
+: > "$TMP/daemon-attempts"
+daemon_test_env sh "$TMP/daemon-case.sh" >/dev/null 2>&1
+check 'second daemon does not write while lock is held' '0' "$(wc -l < "$TMP/daemon-attempts" | tr -d ' ')"
+check 'second daemon logs the ownership conflict' '1' "$(grep -c 'another sr7420-led daemon' "$TMP/syslog")"
+rm -rf "$DTEST"
+led set-global ready_delay 8 >/dev/null 2>&1
+led set-global legacy auto >/dev/null 2>&1
 
 echo
 printf '== %d passed, %d failed ==\n' "$PASS" "$FAIL"

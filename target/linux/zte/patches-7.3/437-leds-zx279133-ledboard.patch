@@ -46,7 +46,7 @@ the user-space LED state machine can drive the factory scenes.
  obj-$(CONFIG_LEDS_CLASS_FLASH)		+= flash/
 --- /dev/null
 +++ b/drivers/leds/leds-zx279133-ledboard.c
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,279 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279133 / SR7420 front-panel RGB LED MCU (Puya PY32F030)
@@ -101,6 +101,8 @@ the user-space LED state machine can drive the factory scenes.
 +	struct mutex lock;		/* serializes frame writes */
 +	struct led_classdev_mc mc;
 +	struct mc_subled subled[3];
++	int last_errno;			/* errno of the last frame write */
++	unsigned int error_count;	/* failed frame writes since probe */
 +};
 +
 +static int zxled_send(struct zxled *priv, const u8 frame[ZXLED_FRAME_LEN])
@@ -110,10 +112,27 @@ the user-space LED state machine can drive the factory scenes.
 +	mutex_lock(&priv->lock);
 +	ret = i2c_master_send(priv->client, frame, ZXLED_FRAME_LEN);
 +	mutex_unlock(&priv->lock);
-+	if (ret < 0)
++	if (ret < 0) {
++		int prev = priv->last_errno;
++
++		priv->last_errno = ret;
++		priv->error_count++;
++		if (prev != ret)
++			dev_err(&priv->client->dev,
++				"LED MCU frame write failed: %d\n", ret);
 +		return ret;
-+	if (ret != ZXLED_FRAME_LEN)
++	}
++	if (ret != ZXLED_FRAME_LEN) {
++		int prev = priv->last_errno;
++
++		priv->last_errno = -EIO;
++		priv->error_count++;
++		if (prev != -EIO)
++			dev_err(&priv->client->dev,
++				"LED MCU short frame write: %d\n", ret);
 +		return -EIO;
++	}
++	priv->last_errno = 0;
 +	return 0;
 +}
 +
@@ -141,7 +160,8 @@ the user-space LED state machine can drive the factory scenes.
 +				brightness ? ZXLED_DEFAULT_BRIGHT : 0,
 +				ZXLED_DEFAULT_SPEED);
 +	if (ret)
-+		dev_err(cdev->dev, "failed to set LED frame: %d\n", ret);
++		dev_err_ratelimited(cdev->dev,
++				    "failed to set LED frame: %d\n", ret);
 +	return ret;
 +}
 +
@@ -196,8 +216,28 @@ the user-space LED state machine can drive the factory scenes.
 +}
 +static DEVICE_ATTR_RW(frame);
 +
++static ssize_t last_error_show(struct device *dev,
++			       struct device_attribute *attr, char *buf)
++{
++	struct zxled *priv = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%d\n", priv->last_errno);
++}
++static DEVICE_ATTR_RO(last_error);
++
++static ssize_t error_count_show(struct device *dev,
++				struct device_attribute *attr, char *buf)
++{
++	struct zxled *priv = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%u\n", priv->error_count);
++}
++static DEVICE_ATTR_RO(error_count);
++
 +static struct attribute *zxled_attrs[] = {
 +	&dev_attr_frame.attr,
++	&dev_attr_last_error.attr,
++	&dev_attr_error_count.attr,
 +	NULL,
 +};
 +

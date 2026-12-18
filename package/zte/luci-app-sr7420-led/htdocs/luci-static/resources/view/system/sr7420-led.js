@@ -83,24 +83,24 @@ var callTakeover = rpc.declare({
 });
 
 var MODES = [
-	{ value: 0, label: '恒亮' },
-	{ value: 1, label: '呼吸' },
-	{ value: 2, label: '闪烁（实验）' },
-	{ value: 3, label: '爆闪' },
-	{ value: 4, label: '流光' },
-	{ value: 5, label: '彩色渐变（实验）' },
-	{ value: 6, label: '彩色呼吸（实验）' },
-	{ value: 7, label: '彩色闪烁（实验）' },
-	{ value: 8, label: '彩色爆闪（实验）' },
-	{ value: 254, label: '全关' }
+	{ value: 0, label: _('Steady') },
+	{ value: 1, label: _('Breathe') },
+	{ value: 2, label: _('Blink (experimental)') },
+	{ value: 3, label: _('Strobe') },
+	{ value: 4, label: _('Flow') },
+	{ value: 5, label: _('Color gradient (experimental)') },
+	{ value: 6, label: _('Color breathe (experimental)') },
+	{ value: 7, label: _('Color blink (experimental)') },
+	{ value: 8, label: _('Color strobe (experimental)') },
+	{ value: 254, label: _('All off') }
 ];
 
 var SPEEDS = [
-	{ value: 1, label: '1 最快' },
-	{ value: 2, label: '2 快' },
-	{ value: 3, label: '3 中' },
-	{ value: 4, label: '4 较慢' },
-	{ value: 5, label: '5 最慢' }
+	{ value: 1, label: _('1 fastest') },
+	{ value: 2, label: _('2 fast') },
+	{ value: 3, label: _('3 medium') },
+	{ value: 4, label: _('4 slower') },
+	{ value: 5, label: _('5 slowest') }
 ];
 
 var COLORS = [ '#ff0000', '#ff651b', '#ffff00', '#00f8f8', '#ff00ff', '#0525ff', '#ffffff' ];
@@ -108,15 +108,15 @@ var COLORS = [ '#ff0000', '#ff651b', '#ffff00', '#00f8f8', '#ff00ff', '#0525ff',
 var SCENE_NAMES = [ 'starting', 'startup', 'speedup', 'night', 'highload', 'attacked', 'mesh', 'offline', 'nobreak' ];
 
 var SCENE_LABELS = {
-	starting: '开机 STARTING',
-	startup: '就绪 STARTUP',
-	speedup: '加速 SPEEDUP',
-	night: '夜间 NIGHT',
-	highload: '高负载 HIGHLOAD',
-	attacked: '被攻击 ATTACKED',
-	mesh: 'MESH 组网',
-	offline: '断网 OFFLINE',
-	nobreak: '勿扰 NOBREAK'
+	starting: _('Boot STARTING'),
+	startup: _('Ready STARTUP'),
+	speedup: _('Speedup SPEEDUP'),
+	night: _('Night NIGHT'),
+	highload: _('High load HIGHLOAD'),
+	attacked: _('Attacked ATTACKED'),
+	mesh: _('MESH'),
+	offline: _('Offline OFFLINE'),
+	nobreak: _('Do Not Disturb NOBREAK')
 };
 
 function toInt(value, fallback, min, max) {
@@ -199,12 +199,12 @@ return view.extend({
 			ui.addNotification(null, E('p', {}, okText), 'info');
 		else
 			ui.addNotification(null, E('p', {},
-				(res && res.message) ? res.message : '操作失败'), 'danger');
+				(res && res.message) ? res.message : _('Operation failed')), 'danger');
 	},
 
 	notifyError: function(err) {
 		ui.addNotification(null, E('p', {},
-			'操作失败：' + ((err && err.message) ? err.message : String(err))), 'danger');
+			_('Operation failed: ') + ((err && err.message) ? err.message : String(err))), 'danger');
 	},
 
 	runCall: function(promise, okText) {
@@ -234,7 +234,7 @@ return view.extend({
 		var q = this.readQuick();
 
 		return this.runCall(callPreview(q.mode, q.rgb[0], q.rgb[1], q.rgb[2], q.bright, q.speed),
-			'已下发预览：' + modeLabel(q.mode) + ' ' + rgbToHex(q.rgb[0], q.rgb[1], q.rgb[2]));
+			_('Preview applied: ') + modeLabel(q.mode) + ' ' + rgbToHex(q.rgb[0], q.rgb[1], q.rgb[2]));
 	},
 
 	handleQuickColor: function(hex) {
@@ -243,11 +243,11 @@ return view.extend({
 	},
 
 	handleQuickOff: function() {
-		return this.runCall(callOff(), '灯板已关闭');
+		return this.runCall(callOff(), _('LED board off'));
 	},
 
 	handleQuickBlink: function() {
-		return this.runCall(callBlink(2, 200, 250), '已闪两下');
+		return this.runCall(callBlink(2, 200, 250), _('blinked twice'));
 	},
 
 	handlePreviewScene: function(name) {
@@ -257,11 +257,11 @@ return view.extend({
 		var speed = toInt(document.getElementById('sc-' + name + '-speed').value, 5, 1, 5);
 
 		return this.runCall(callPreview(mode, rgb[0], rgb[1], rgb[2], bright, speed),
-			'已预览场景 ' + (SCENE_LABELS[name] || name));
+			_('Previewed scene ') + (SCENE_LABELS[name] || name));
 	},
 
 	handleApplyScene: function() {
-		return this.runCall(callApply('ready'), '已应用就绪场景');
+		return this.runCall(callApply('ready'), _('Ready scene applied'));
 	},
 
 	handleSaveScenes: function() {
@@ -279,13 +279,13 @@ return view.extend({
 				return callSetScene(name, mode, rgb[0], rgb[1], rgb[2], bright, speed, enable)
 					.then(function(res) {
 						if (!res || res.ok !== 1)
-							throw new Error((res && res.message) ? res.message : ('保存场景 ' + name + ' 失败'));
+							throw new Error((res && res.message) ? res.message : (_('Save scene ') + name + _(' failed')));
 					});
 			});
 		});
 
 		return chain.then(function() {
-			ui.addNotification(null, E('p', {}, '场景已保存（配置写入 /etc/config/sr7420-led）'), 'info');
+			ui.addNotification(null, E('p', {}, _('Scene saved (written to /etc/config/sr7420-led)')), 'info');
 		}).catch(function(err) {
 			self.notifyError(err);
 		});
@@ -313,7 +313,7 @@ return view.extend({
 			chain = chain.then(function() {
 				return callSetGlobal(pair[0], pair[1]).then(function(res) {
 					if (!res || res.ok !== 1)
-						throw new Error((res && res.message) ? res.message : ('保存 ' + pair[0] + ' 失败'));
+						throw new Error((res && res.message) ? res.message : (_('Save ') + pair[0] + _(' failed')));
 				});
 			});
 		});
@@ -321,7 +321,7 @@ return view.extend({
 		return chain.then(function() {
 			return callRestart();
 		}).then(function(res) {
-			self.notifyResult(res, '设置已保存，灯效服务已重启');
+			self.notifyResult(res, _('Settings saved; LED service restarted'));
 		}).catch(function(err) {
 			self.notifyError(err);
 		});
@@ -329,16 +329,16 @@ return view.extend({
 
 	handleGpio: function(led, state) {
 		if (state === 'blink')
-			return this.runCall(callSetGpio(led, 'blink', 2, 200, 250), (led === 'red' ? '红灯' : '白灯') + '已闪两下');
+			return this.runCall(callSetGpio(led, 'blink', 2, 200, 250), (led === 'red' ? _('Red') : _('White')) + _('blinked twice'));
 
 		return this.runCall(callSetGpio(led, state, 0, 0, 0),
-			(led === 'red' ? '红灯' : '白灯') + (state === 'on' ? '已点亮' : '已关闭'));
+			(led === 'red' ? _('Red') : _('White')) + (state === 'on' ? _('on') : _('off')));
 	},
 
 	handleTakeover: function() {
 		var self = this;
 
-		return this.runCall(callTakeover(), '已接管灯效，旧的 ledboard 脚本已停用')
+		return this.runCall(callTakeover(), _('LED control taken over; legacy ledboard script disabled'))
 			.then(function() {
 				window.setTimeout(function() { location.reload(); }, 1500);
 			});
@@ -357,34 +357,34 @@ return view.extend({
 
 		var rows = [
 			E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td', 'data-title': 'LED 灯板（MCU）' },
-					status.mcu ? E('span', { 'class': 'ifacebadge' }, '在线 ' + (status.frame || '')) : E('span', { 'class': 'ifacebadge' }, '未找到 MCU'))
+				E('td', { 'class': 'td', 'data-title': _('LED board (MCU)') },
+					status.mcu ? E('span', { 'class': 'ifacebadge' }, _('Online ') + (status.frame || '')) : E('span', { 'class': 'ifacebadge' }, _('MCU not found')))
 			]),
 			E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td', 'data-title': '当前场景' },
+				E('td', { 'class': 'td', 'data-title': _('Current scene') },
 					E('span', {}, label + ' · ' + modeLabel(status.mode) + ' · ' +
-						rgbToHex(status.red, status.green, status.blue) + ' · 亮度 ' + status.bright + '% · 速度 ' + status.speed))
+						rgbToHex(status.red, status.green, status.blue) + _(' · brightness ') + status.bright + _('% · speed ') + status.speed))
 			]),
 			E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td', 'data-title': '控制模式' },
-					status.control === 'active' ? 'sr7420-led 正在驱动灯效' :
-					(status.control === 'passive' ? '旧 ledboard 脚本仍在驱动（本工具被动模式）' : '未运行'))
+				E('td', { 'class': 'td', 'data-title': _('Control mode') },
+					status.control === 'active' ? _('sr7420-led is driving the LEDs') :
+					(status.control === 'passive' ? _('Legacy ledboard script is still driving (tool in passive mode)') : _('Not running')))
 			])
 		];
 
 		var children = [
-			E('h3', {}, '运行状态'),
+			E('h3', {}, _('Status')),
 			E('table', { 'class': 'table' }, rows)
 		];
 
 		if (status.control === 'passive') {
 			children.push(E('div', { 'class': 'cbi-section' }, [
 				E('p', { 'class': 'alert-message warning' },
-					'检测到旧的 /etc/init.d/ledboard 仍在运行，两个组件会互相覆盖灯效。'),
+					_('Legacy /etc/init.d/ledboard is still running; both components will overwrite each other.')),
 				E('button', {
 					'class': 'btn cbi-button cbi-button-action',
 					'click': ui.createHandlerFn(this, 'handleTakeover')
-				}, '接管灯效（禁用旧脚本）')
+				}, _('Take over LEDs (disable legacy script)'))
 			]));
 		}
 
@@ -392,27 +392,27 @@ return view.extend({
 
 		[ 'red', 'white' ].forEach(function(led) {
 			var dev = (status.gpio && status.gpio[led]) || {};
-			var name = (led === 'red') ? '红灯 RED' : '白灯 WHITE';
+			var name = (led === 'red') ? _('Red RED') : _('White WHITE');
 
 			children.push(E('table', { 'class': 'table' }, [
 				E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td', 'data-title': name },
-						name + (dev.present ? '（brightness=' + dev.brightness + ', trigger=' + dev.trigger + '）' : '（未找到）')),
+						name + (dev.present ? '（brightness=' + dev.brightness + ', trigger=' + dev.trigger + '）' : _(' (not found)'))),
 					E('td', { 'class': 'td' }, [
 						E('button', {
 							'class': 'btn cbi-button',
 							'click': ui.createHandlerFn(self, 'handleGpio', led, 'on')
-						}, '点亮'),
+						}, _('Turn on')),
 						' ',
 						E('button', {
 							'class': 'btn cbi-button',
 							'click': ui.createHandlerFn(self, 'handleGpio', led, 'off')
-						}, '熄灭'),
+						}, _('Turn off')),
 						' ',
 						E('button', {
 							'class': 'btn cbi-button',
 							'click': ui.createHandlerFn(self, 'handleGpio', led, 'blink')
-						}, '闪两下')
+						}, _('Blink twice'))
 					])
 				])
 			]));
@@ -426,16 +426,16 @@ return view.extend({
 		var color = rgbToHex(status.red, status.green, status.blue);
 
 		return E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, '快速控制（MCU 灯效）'),
+			E('h3', {}, _('Quick controls (MCU effects)')),
 			E('div', { 'class': 'cbi-map-descr' },
-				'颜色 + 亮度 + 速度 + 九种 MCU 模式。预览立即生效但不写入配置，改完场景后点“保存场景”。'),
+				_('Color + brightness + speed + nine MCU modes. Preview applies immediately without writing config; click "Save scene" after adjusting.')),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '模式'),
+				E('label', { 'class': 'cbi-value-title' }, _('Mode')),
 				E('div', { 'class': 'cbi-value-field' },
 					E('select', { 'id': 'qc-mode' }, selectOptions(MODES, mode)))
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '颜色'),
+				E('label', { 'class': 'cbi-value-title' }, _('Color')),
 				E('div', { 'class': 'cbi-value-field' },
 					[E('input', { 'id': 'qc-color', 'type': 'color', 'value': color }), ' '].concat(COLORS.map(function(hex) {
 						return E('button', {
@@ -447,12 +447,12 @@ return view.extend({
 					}, this)))
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '亮度 (%)'),
+				E('label', { 'class': 'cbi-value-title' }, _('Brightness (%)')),
 				E('div', { 'class': 'cbi-value-field' },
 					E('input', { 'id': 'qc-bright', 'type': 'number', 'min': 0, 'max': 100, 'value': toInt(status.bright, 100, 0, 100) }))
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '速度'),
+				E('label', { 'class': 'cbi-value-title' }, _('Speed')),
 				E('div', { 'class': 'cbi-value-field' },
 					E('select', { 'id': 'qc-speed' }, selectOptions(SPEEDS, toInt(status.speed, 5, 1, 5))))
 			]),
@@ -460,17 +460,17 @@ return view.extend({
 				E('button', {
 					'class': 'btn cbi-button cbi-button-action important',
 					'click': ui.createHandlerFn(this, 'handleQuickPreview')
-				}, '应用预览'),
+				}, _('Apply preview')),
 				' ',
 				E('button', {
 					'class': 'btn cbi-button',
 					'click': ui.createHandlerFn(this, 'handleQuickBlink')
-				}, '闪两下'),
+				}, _('Blink twice')),
 				' ',
 				E('button', {
 					'class': 'btn cbi-button cbi-button-negative',
 					'click': ui.createHandlerFn(this, 'handleQuickOff')
-				}, '关闭灯板')
+				}, _('Turn LED board off'))
 			])
 		]);
 	},
@@ -494,13 +494,13 @@ return view.extend({
 		this.sceneNames = names;
 
 		var header = E('tr', { 'class': 'tr table-titles' }, [
-			E('th', { 'class': 'th' }, '场景'),
-			E('th', { 'class': 'th' }, '模式'),
-			E('th', { 'class': 'th' }, '颜色'),
-			E('th', { 'class': 'th' }, '亮度'),
-			E('th', { 'class': 'th' }, '速度'),
-			E('th', { 'class': 'th' }, '启用'),
-			E('th', { 'class': 'th' }, '操作')
+			E('th', { 'class': 'th' }, _('Scene')),
+			E('th', { 'class': 'th' }, _('Mode')),
+			E('th', { 'class': 'th' }, _('Color')),
+			E('th', { 'class': 'th' }, _('Brightness')),
+			E('th', { 'class': 'th' }, _('Speed')),
+			E('th', { 'class': 'th' }, _('Enabled')),
+			E('th', { 'class': 'th' }, _('Action'))
 		]);
 
 		var rows = names.map(function(name) {
@@ -509,43 +509,43 @@ return view.extend({
 			};
 
 			return E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td', 'data-title': '场景' },
+				E('td', { 'class': 'td', 'data-title': _('Scene') },
 					E('strong', {}, SCENE_LABELS[name] || name),
 					E('br'),
 					E('small', {}, sc.label || '')),
-				E('td', { 'class': 'td', 'data-title': '模式' },
+				E('td', { 'class': 'td', 'data-title': _('Mode') },
 					E('select', { 'id': 'sc-' + name + '-mode' }, selectOptions(MODES, sc.mode))),
-				E('td', { 'class': 'td', 'data-title': '颜色' },
+				E('td', { 'class': 'td', 'data-title': _('Color') },
 					E('input', { 'id': 'sc-' + name + '-color', 'type': 'color', 'value': rgbToHex(sc.red, sc.green, sc.blue) })),
-				E('td', { 'class': 'td', 'data-title': '亮度' },
+				E('td', { 'class': 'td', 'data-title': _('Brightness') },
 					E('input', { 'id': 'sc-' + name + '-bright', 'type': 'number', 'min': 0, 'max': 100, 'value': sc.bright })),
-				E('td', { 'class': 'td', 'data-title': '速度' },
+				E('td', { 'class': 'td', 'data-title': _('Speed') },
 					E('select', { 'id': 'sc-' + name + '-speed' }, selectOptions(SPEEDS, sc.speed))),
-				E('td', { 'class': 'td', 'data-title': '启用' },
+				E('td', { 'class': 'td', 'data-title': _('Enabled') },
 					E('input', { 'id': 'sc-' + name + '-enable', 'type': 'checkbox', 'checked': (sc.enable == 1) ? 'checked' : null })),
-				E('td', { 'class': 'td', 'data-title': '操作' },
+				E('td', { 'class': 'td', 'data-title': _('Action') },
 					E('button', {
 						'class': 'btn cbi-button',
 						'click': ui.createHandlerFn(this, 'handlePreviewScene', name)
-					}, '预览'))
+					}, _('Preview')))
 			]);
 		}, this);
 
 		return E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, '九种场景（对齐原厂 STARTING…NOBREAK 事件）'),
+			E('h3', {}, _('Nine scenes (matching vendor STARTING…NOBREAK events)')),
 			E('div', { 'class': 'cbi-map-descr' },
-				'模式 2/3/5/6/7/8 的原厂行为尚未在本板逐项实测，标注“实验”；0/1/4 已由原厂固件日志证实。'),
+				_('Vendor behaviour for modes 2/3/5/6/7/8 has not been individually verified on this board and is marked "experimental"; 0/1/4 are confirmed by vendor firmware logs.')),
 			E('table', { 'class': 'table' }, [ header ].concat(rows)),
 			E('div', { 'class': 'cbi-page-actions' }, [
 				E('button', {
 					'class': 'btn cbi-button cbi-button-save',
 					'click': ui.createHandlerFn(this, 'handleSaveScenes')
-				}, '保存场景'),
+				}, _('Save scene')),
 				' ',
 				E('button', {
 					'class': 'btn cbi-button',
 					'click': ui.createHandlerFn(this, 'handleApplyScene')
-				}, '应用就绪场景')
+				}, _('Apply ready scene'))
 			])
 		]);
 	},
@@ -572,11 +572,11 @@ return view.extend({
 		}
 
 		var presets = [
-			{ value: 'white', label: '白灯亮、红灯灭' },
-			{ value: 'red', label: '红灯亮、白灯灭' },
-			{ value: 'both', label: '两个都亮' },
-			{ value: 'off', label: '两个都灭' },
-			{ value: 'keep', label: '保持不变' }
+			{ value: 'white', label: _('White on, red off') },
+			{ value: 'red', label: _('Red on, white off') },
+			{ value: 'both', label: _('Both on') },
+			{ value: 'off', label: _('Both off') },
+			{ value: 'keep', label: _('Keep unchanged') }
 		];
 
 		function presetSelect(id, current) {
@@ -584,59 +584,59 @@ return view.extend({
 		}
 
 		return E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, '事件映射与状态灯'),
+			E('h3', {}, _('Event mapping and status LEDs')),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '总开关'),
+				E('label', { 'class': 'cbi-value-title' }, _('Master switch')),
 				E('div', { 'class': 'cbi-value-field' },
 					E('input', { 'id': 'g-enabled', 'type': 'checkbox', 'checked': (global.enabled == 1) ? 'checked' : null }),
-					' 启用灯效服务')
+					_(' Enable LED service'))
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '开机场景'),
+				E('label', { 'class': 'cbi-value-title' }, _('Boot scene')),
 				E('div', { 'class': 'cbi-value-field' }, sceneSelect('g-boot', global.boot_scene || 'starting'))
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '就绪 / WAN 上线'),
+				E('label', { 'class': 'cbi-value-title' }, _('Ready / WAN up')),
 				E('div', { 'class': 'cbi-value-field' }, sceneSelect('g-ready', global.ready_scene || 'startup'))
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, 'WAN 断线'),
+				E('label', { 'class': 'cbi-value-title' }, _('WAN down')),
 				E('div', { 'class': 'cbi-value-field' }, sceneSelect('g-offline', global.offline_scene || 'offline'))
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '开机→就绪延时（秒）'),
+				E('label', { 'class': 'cbi-value-title' }, _('Boot-to-ready delay (seconds)')),
 				E('div', { 'class': 'cbi-value-field' },
 					E('input', { 'id': 'g-ready-delay', 'type': 'number', 'min': 0, 'max': 600, 'value': global.ready_delay || 8 }))
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '夜间模式'),
+				E('label', { 'class': 'cbi-value-title' }, _('Night mode')),
 				E('div', { 'class': 'cbi-value-field' }, [
 					E('input', { 'id': 'g-night-enable', 'type': 'checkbox', 'checked': (global.night_enable == 1) ? 'checked' : null }),
-					' 启用 ',
+					_(' Enable '),
 					E('input', { 'id': 'g-night-start', 'type': 'time', 'value': global.night_start || '23:00' }),
-					' 至 ',
+					_(' to '),
 					E('input', { 'id': 'g-night-end', 'type': 'time', 'value': global.night_end || '07:00' }),
-					' 场景 ',
+					_(' Scene '),
 					sceneSelect('g-night-scene', global.night_scene || 'night')
 				])
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '开机时状态灯'),
+				E('label', { 'class': 'cbi-value-title' }, _('Status LED at boot')),
 				E('div', { 'class': 'cbi-value-field' }, presetSelect('g-gpio-boot', global.gpio_boot || 'red'))
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '就绪时状态灯'),
+				E('label', { 'class': 'cbi-value-title' }, _('Status LED when ready')),
 				E('div', { 'class': 'cbi-value-field' }, presetSelect('g-gpio-ready', global.gpio_ready || 'white'))
 			]),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '断线时状态灯'),
+				E('label', { 'class': 'cbi-value-title' }, _('Status LED when offline')),
 				E('div', { 'class': 'cbi-value-field' }, presetSelect('g-gpio-offline', global.gpio_offline || 'red'))
 			]),
 			E('div', { 'class': 'cbi-page-actions' }, [
 				E('button', {
 					'class': 'btn cbi-button cbi-button-save',
 					'click': ui.createHandlerFn(this, 'handleSaveGlobal')
-				}, '保存并应用')
+				}, _('Save and apply'))
 			])
 		]);
 	},
@@ -646,16 +646,16 @@ return view.extend({
 		var config = data.config || {};
 
 		var children = [
-			E('h2', {}, 'SR7420 灯板与状态灯'),
+			E('h2', {}, _('SR7420 LED board and status LEDs')),
 			E('div', { 'class': 'cbi-map-descr' },
-				'三片 RGB 灯板由 PY32F030 MCU（i2c0 0x38）驱动，写 8 字节帧 [模式][R][G][B][亮度][速度][00][00]；' +
-				'内核 LED class 只会发“恒亮”，所以灯效走 MCU 原始帧通道。红白状态灯是普通 gpio-led（低电平点亮）。')
+				_('The three RGB LED boards are driven by a PY32F030 MCU (i2c0 0x38) using an 8-byte frame [mode][R][G][B][brightness][speed][00][00]; ') +
+				_('The kernel LED class only supports steady-on, so effects use the raw MCU frame channel. The red/white status LEDs are ordinary gpio-leds (active low).'))
 		];
 
 		if (data.error)
 			children.push(E('div', { 'class': 'cbi-section' }, [
 				E('p', { 'class': 'alert-message warning' },
-					'读取 LED 状态失败：' + data.error + '（确认 sr7420-led 与 rpcd 已安装并运行）')
+					_('Failed to read LED status: ') + data.error + _(' (confirm sr7420-led and rpcd are installed and running)'))
 			]));
 
 		children.push(this.renderStatus(status, config));
@@ -663,13 +663,13 @@ return view.extend({
 		children.push(this.renderScenes(config));
 		children.push(this.renderEvents(config));
 		children.push(E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, '说明'),
+			E('h3', {}, _('Notes')),
 			E('ul', {}, [
-				E('li', {}, '亮度是 MCU 帧里的 0-100 字节（与内核 LED class 的 0-255 通道缩放不是一回事）。'),
-				E('li', {}, '速度 1 最快、5 最慢；仅对动画模式（呼吸/闪烁/爆闪/流光等）有效。'),
-				E('li', {}, '“勿扰”场景默认全关；夜间模式到点自动切场景，跳过时间未同步的开机早期。'),
-				E('li', {}, '红白状态灯由 /etc/config/system 的 “config led” 与 /etc/init.d/led 管理，本页按钮只做即时覆盖。'),
-				E('li', {}, '命令行等价入口：sr7420-led {status|scene|preview|color|blink|gpio|set-scene|set-global}。')
+				E('li', {}, _('Brightness is a 0-100 byte in the MCU frame (not the same scale as the kernel LED class 0-255 channels).')),
+				E('li', {}, _('Speed 1 is fastest and 5 slowest; applies to animated modes (breathe/blink/strobe/flow/etc.).')),
+				E('li', {}, _('The "Do Not Disturb" scene is off by default; night mode switches scenes on schedule and is skipped while the clock is unsynchronised early in boot.')),
+				E('li', {}, _('The red/white status LEDs are managed by "config led" in /etc/config/system and /etc/init.d/led; the buttons on this page only override them immediately.')),
+				E('li', {}, _('CLI equivalent: sr7420-led {status|scene|preview|color|blink|gpio|set-scene|set-global}.'))
 			])
 		]));
 

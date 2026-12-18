@@ -46,7 +46,7 @@ return view.extend({
 
 	notifyError: function(err) {
 		ui.addNotification(null, E('p', {},
-			'操作失败：' + ((err && err.message) ? err.message : String(err))), 'danger');
+			_('Operation failed: ') + ((err && err.message) ? err.message : String(err))), 'danger');
 	},
 
 	handleApply: function() {
@@ -55,11 +55,11 @@ return view.extend({
 
 		return callSet(enable, 1).then(function(res) {
 			if (!res || res.ok !== 1)
-				throw new Error((res && res.message) ? res.message : '保存 MLO 设置失败');
+				throw new Error((res && res.message) ? res.message : _('Failed to save MLO settings'));
 
 			ui.addNotification(null, E('p', {},
-				enable ? 'MLO 已开启，正在热重载 WiFi（约 3 秒，客户端会短暂重连）'
-				       : 'MLO 已关闭，正在热重载 WiFi（约 3 秒，客户端会短暂重连）'),
+				enable ? _('MLO enabled; reloading WiFi (about 3 seconds, clients will briefly reconnect)')
+				       : _('MLO disabled; reloading WiFi (about 3 seconds, clients will briefly reconnect)')),
 				'info');
 
 			window.setTimeout(function() { location.reload(); }, 3500);
@@ -83,33 +83,33 @@ return view.extend({
 		var state;
 
 		if (status.configured != 1)
-			state = '未找到 radio0/radio1 的 AP wifi-iface（/etc/config/wireless 是否已生成？）';
+			state = _('No AP wifi-iface found for radio0/radio1 (is /etc/config/wireless generated?)');
 		else if (status.enabled == 1)
-			state = '已开启（2.4G + 5G 组成 MLD，客户端可双链路）';
+			state = _('On (2.4G + 5G form an MLD; clients can use both links)');
 		else if (anyMlo)
-			state = '部分开启（只有部分 radio 的 mlo=1，建议重新应用一次）';
+			state = _('Partially on (only some radios have mlo=1; re-apply once)');
 		else
-			state = '已关闭（普通 2.4G / 5G 双频 AP）';
+			state = _('Off (plain 2.4G / 5G dual-band APs)');
 
 		var rows = [
 			E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td', 'data-title': 'MLO 状态' }, state)
+				E('td', { 'class': 'td', 'data-title': _('MLO state') }, state)
 			]),
 			E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td', 'data-title': 'MLD 接口' },
-					mld.length ? mld.join('、') : '无（MLO 关闭或尚未完成热重载）')
+				E('td', { 'class': 'td', 'data-title': _('MLD interfaces') },
+					mld.length ? mld.join('、') : _('None (MLO off or reload not finished)'))
 			]),
 			E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td', 'data-title': 'wifi reload' },
-					status.wifi_available == 1 ? '可用（/sbin/wifi）'
-					                           : '不可用：找不到 wifi 命令，无法热应用')
+					status.wifi_available == 1 ? _('Available (/sbin/wifi)')
+					                           : _('Unavailable: wifi command not found; cannot apply without reboot'))
 			])
 		];
 
 		for (i = 0; i < radios.length; i++) {
 			var r = radios[i] || {};
-			var selfText = !r.present ? '未配置'
-				: (r.mlo == 1 ? '开启（mlo=1）' : '关闭（mlo=0）');
+			var selfText = !r.present ? _('Not configured')
+				: (r.mlo == 1 ? _('On (mlo=1)') : _('Off (mlo=0)'));
 
 			rows.push(E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td', 'data-title': r.radio || 'radio' },
@@ -119,20 +119,20 @@ return view.extend({
 		}
 
 		var children = [
-			E('h3', {}, '运行状态'),
+			E('h3', {}, _('Status')),
 			E('table', { 'class': 'table' }, rows)
 		];
 
 		if (status.wifi_available != 1 || status.configured != 1)
 			children.push(E('p', { 'class': 'alert-message warning' },
 				status.configured != 1
-					? '没有找到可用的 radio0/radio1 AP 配置，请先在“网络 → 无线”里创建 2.4G/5G AP。'
-					: '当前镜像缺少 wifi 命令，修改 MLO 后无法热重载；请检查 wifi-scripts 是否安装。'));
+					? _('No usable radio0/radio1 AP configuration found; create 2.4G/5G APs under Network → Wireless first.')
+					: _('This image lacks the wifi command, so MLO changes cannot be reloaded live; check that wifi-scripts is installed.')));
 
 		if (status.enabled == 1)
-			children.push(E('p', {}, '客户端现在应能看到名为 ap-mld0 / ap-mld1 的 MLD AP，并可用 2.4G+5G 双链路连接。'));
+			children.push(E('p', {}, _('Clients should now see MLD APs named ap-mld0 / ap-mld1 and can connect over both 2.4G and 5G links.')));
 		else if (status.configured == 1)
-			children.push(E('p', {}, 'MLO 关闭时恢复为普通的 2.4G 与 5G 两个 AP；驱动级 MLO 支持仍然保留，可随时再开启。'));
+			children.push(E('p', {}, _('When MLO is off, the plain 2.4G and 5G APs return; driver-level MLO support remains available and can be re-enabled at any time.')));
 
 		return E('div', { 'class': 'cbi-section' }, children);
 	},
@@ -141,55 +141,55 @@ return view.extend({
 		var status = data.status || {};
 
 		var children = [
-			E('h2', {}, 'SR7420 MLO 开关'),
+			E('h2', {}, _('SR7420 MLO switch')),
 			E('div', { 'class': 'cbi-map-descr' },
-				'MLO（Multi-Link Operation）把 2.4 GHz 与 5 GHz 两个 AP 组成一个 MLD，' +
-				'客户端可以同时使用两条链路。开关写入 /etc/config/wireless 的 ' +
+				_('MLO (Multi-Link Operation) groups the 2.4 GHz and 5 GHz APs into one MLD; ') +
+				_('Clients can use both links simultaneously. The switch writes to /etc/config/wireless ') +
 				'wireless.default_radio0.mlo / wireless.default_radio1.mlo，' +
-				'并通过 wifi reload 热生效（无需重启设备）。')
+				_('and applies it live via wifi reload (no reboot required).'))
 		];
 
 		if (data.error)
 			children.push(E('p', { 'class': 'alert-message warning' },
-				'读取 MLO 状态失败：' + data.error +
-				'（确认 sr7420-led 与 rpcd 已安装，且 /usr/sbin/sr7420-mlo 存在）'));
+				_('Failed to read MLO state: ') + data.error +
+				_(' (confirm sr7420-led and rpcd are installed and /usr/sbin/sr7420-mlo exists)')));
 
 		children.push(this.renderStatus(status));
 
 		children.push(E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, '切换'),
+			E('h3', {}, _('Switch')),
 			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, '启用 MLO'),
+				E('label', { 'class': 'cbi-value-title' }, _('Enable MLO')),
 				E('div', { 'class': 'cbi-value-field' }, [
 					E('input', {
 						'id': 'mlo-enable',
 						'type': 'checkbox',
 						'checked': (status.enabled == 1) ? 'checked' : null
 					}),
-					' 2.4G + 5G 双链路（取消勾选 = 普通双频 AP）'
+					_(' 2.4G + 5G dual-link (uncheck for plain dual-band AP)')
 				])
 			]),
 			E('div', { 'class': 'cbi-page-actions' }, [
 				E('button', {
 					'class': 'btn cbi-button cbi-button-apply important',
 					'click': ui.createHandlerFn(this, 'handleApply')
-				}, '应用并热重载'),
+				}, _('Apply and reload')),
 				' ',
 				E('button', {
 					'class': 'btn cbi-button',
 					'click': ui.createHandlerFn(this, 'handleRefresh')
-				}, '刷新状态')
+				}, _('Refresh'))
 			])
 		]));
 
 		children.push(E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, '说明'),
+			E('h3', {}, _('Notes')),
 			E('ul', {}, [
-				E('li', {}, '切换只影响 hostapd 层（是否创建 MLD AP），不重启设备；wifi reload 通常 3 秒左右完成。'),
-				E('li', {}, '切换过程中客户端会短暂断线并自动重连；已连接的 MLO 会话会断开一次。'),
-				E('li', {}, '如果 MLO 导致客户端兼容性问题，关闭开关即可回到普通双频，不需要重刷固件。'),
-				E('li', {}, '命令行等价入口：sr7420-mlo status / on / off / toggle；' +
-					'修改后可用 sr7420-mlo status json 查看 ap-mld* 接口是否出现。')
+				E('li', {}, _('Switching only affects the hostapd layer (whether MLD APs are created) and does not reboot the device; wifi reload usually takes about 3 seconds.')),
+				E('li', {}, _('Clients briefly disconnect and reconnect during the switch; established MLO sessions drop once.')),
+				E('li', {}, _('If MLO causes client compatibility issues, turn it off to return to plain dual-band without reflashing.')),
+				E('li', {}, _('CLI equivalent: sr7420-mlo status / on / off / toggle; ') +
+					_('After changing, use sr7420-mlo status json to check whether ap-mld* interfaces appeared.'))
 			])
 		]));
 

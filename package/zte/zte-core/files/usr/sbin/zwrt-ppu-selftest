@@ -131,12 +131,12 @@ if [ -d /sys/module/zx279133_rtl8372n ] || grep -q "rtl8372" /proc/device-tree/c
    echo "$BOARD_NAME" | grep -Eq "sr1010"; then
 	PORT_ARCH="dsa-rtl8372n"
 elif [ -e /proc/device-tree/soc/nppt@19000000/zte,companion-port ] || \
-     find /proc/device-tree -name 'zte,companion-port' 2>/dev/null | grep -q .; then
+     find /proc/device-tree/ -name 'zte,companion-port' 2>/dev/null | grep -q .; then
 	PORT_ARCH="zx201-companion"
 fi
 
 WIFI_CLASS="0-woe"
-if find /proc/device-tree -name 'zte,woe-ext-desc-32b' 2>/dev/null | grep -q .; then
+if find /proc/device-tree/ -name 'zte,woe-ext-desc-32b' 2>/dev/null | grep -q .; then
 	WIFI_CLASS="ath12k-qcn9224"
 elif [ -r "$DBG/zx279133_wifi" ]; then
 	if grep -q "d16=1" "$DBG/zx279133_wifi" 2>/dev/null; then
@@ -375,7 +375,7 @@ test_6_zfp_l2b_x2g5_mesh() {
 	if [ "$PORT_ARCH" = "zx201-companion" ]; then
 		_ge_tag="zx279133-ge+zfp-x2g5(5324/11164)+zfp-mesh(11180)"
 		if [ -d /sys/class/net/fttr0 ] || [ -r "$DBG/zx279133-fttr" ] || \
-		   find /proc/device-tree -name 'zte,companion-fttr' 2>/dev/null | grep -q .; then
+		   find /proc/device-tree/ -name 'zte,companion-fttr' 2>/dev/null | grep -q .; then
 			if [ ! -d /sys/class/net/fttr0 ]; then
 				record_result "6.zfp-l2b-x2g5-mesh" "FAIL" "zte,companion-fttr DT active but fttr0 netdev missing"
 				return

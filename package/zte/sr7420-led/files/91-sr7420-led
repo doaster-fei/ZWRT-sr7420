@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# SR7420 RGB LED boards: WAN up/down -> ready/offline scene.
+#
+# Runs at priority 91 so it is evaluated after the legacy 90-ledboard hook
+# (if that is still installed) and its frame wins.  When the legacy service
+# owns the boards, "sr7420-led event" stays passive on its own.
+
+[ -x /usr/sbin/sr7420-led ] || exit 0
+
+case "$ACTION" in
+ifup|ifdown) ;;
+*) exit 0 ;;
+esac
+
+[ -n "$INTERFACE" ] || exit 0
+
+ifaces=$(uci -q get sr7420-led.main.watch_iface)
+[ -n "$ifaces" ] || ifaces="wan"
+
+match=
+for iface in $ifaces; do
+	[ "$iface" = "$INTERFACE" ] && match=1
+done
+if [ -z "$match" ]; then
+	case "$INTERFACE" in
+	pppoe-*|pppoa-*) match=1 ;;
+	esac
+fi
+[ -n "$match" ] || exit 0
+
+case "$ACTION" in
+ifup) exec /usr/sbin/sr7420-led event wan-up ;;
+ifdown) exec /usr/sbin/sr7420-led event wan-down ;;
+esac

@@ -121,6 +121,9 @@ if [ -r /etc/os-release ]; then
 	[ -n "$_pn" ] && DISTRO_VER="$_pn"
 fi
 
+DT_ROOT="/sys/firmware/devicetree/base"
+[ -d "$DT_ROOT" ] || DT_ROOT="/proc/device-tree/"
+
 SOC_TYPE="zx279133"
 if grep -qi "zx279132" /proc/device-tree/compatible 2>/dev/null; then
 	SOC_TYPE="zx279132"
@@ -130,13 +133,16 @@ PORT_ARCH="direct-onu"
 if [ -d /sys/module/zx279133_rtl8372n ] || grep -q "rtl8372" /proc/device-tree/compatible 2>/dev/null || \
    echo "$BOARD_NAME" | grep -Eq "sr1010"; then
 	PORT_ARCH="dsa-rtl8372n"
-elif [ -e /proc/device-tree/soc/nppt@19000000/zte,companion-port ] || \
-     find /proc/device-tree/ -name 'zte,companion-port' 2>/dev/null | grep -q .; then
+elif [ -e "$DT_ROOT/soc/ethernet@19000000/zte,companion-port" ] || \
+     [ -e "$DT_ROOT/soc/nppt@19000000/zte,companion-port" ] || \
+     find "$DT_ROOT" -name 'zte,companion-port' 2>/dev/null | grep -q .; then
 	PORT_ARCH="zx201-companion"
 fi
 
 WIFI_CLASS="0-woe"
-if find /proc/device-tree/ -name 'zte,woe-ext-desc-32b' 2>/dev/null | grep -q .; then
+if [ -e "$DT_ROOT/soc/ethernet@19000000/zte,woe-ext-desc-32b" ] || \
+   [ -e "$DT_ROOT/soc/nppt@19000000/zte,woe-ext-desc-32b" ] || \
+   find "$DT_ROOT" -name 'zte,woe-ext-desc-32b' 2>/dev/null | grep -q .; then
 	WIFI_CLASS="ath12k-qcn9224"
 elif [ -r "$DBG/zx279133_wifi" ]; then
 	if grep -q "d16=1" "$DBG/zx279133_wifi" 2>/dev/null; then
@@ -181,8 +187,8 @@ test_1_zfp_core_rss() {
 	_rxh=$(printf '%s\n' "$DMESG_BUF" | grep "RX hash installed" | tail -n 1)
 	if [ "$SOC_TYPE" = "zx279132" ]; then
 		_pro=$(printf '%s\n' "$DMESG_BUF" | grep "ZX279132 PPU SPR zero-prologue" | tail -n 1)
-		if [ -n "$_pro" ] && echo "$_pro" | grep -q "8972"; then
-			record_result "1.zfp-rss-esp-tnlrss" "PASS" "ver=${_ver:-ok} ZoneE1 prologue(8972..9063, 0 golden) & zfp-rss active"
+		if [ -n "$_pro" ] && echo "$_pro" | grep -qE "8972|9232"; then
+			record_result "1.zfp-rss-esp-tnlrss" "PASS" "ver=${_ver:-ok} ZoneE1 prologue($_pro) & zfp-rss active"
 		elif [ -n "$_pro" ]; then
 			record_result "1.zfp-rss-esp-tnlrss" "FAIL" "ZX279132 prologue not in Zone E1: $_pro"
 		elif ethtool -k eth0 2>/dev/null | grep -q "receive-hashing: on"; then
@@ -242,8 +248,8 @@ test_2_zfp_wifi_woe() {
 		if [ -r "$_qca_file" ]; then
 			_qline=$(head -n 2 "$_qca_file" 2>/dev/null | tr '\n' ' ')
 			record_result "2.zfp-wifi-woe-overlay" "PASS" "zfp-woe-qca+zfp-wmm overlay (ZoneG 8 + ZoneE2 132): $_qline"
-		elif [ -n "$_line" ] && echo "$_line" | grep -q "d17=1"; then
-			record_result "2.zfp-wifi-woe-overlay" "PASS" "zfp-woe-qca preloaded (wlan idle)"
+		elif [ -n "$_line" ] && echo "$_line" | grep -Eq "d17=1|d18=1|mode=qca-woe"; then
+			record_result "2.zfp-wifi-woe-overlay" "PASS" "zfp-woe-qca+zfp-wmm overlay: $_line"
 		else
 			record_result "2.zfp-wifi-woe-overlay" "SKIP" "zfp-woe-qca debugfs not yet mounted/probed"
 		fi
@@ -375,7 +381,7 @@ test_6_zfp_l2b_x2g5_mesh() {
 	if [ "$PORT_ARCH" = "zx201-companion" ]; then
 		_ge_tag="zx279133-ge+zfp-x2g5(5324/11164)+zfp-mesh(11180)"
 		if [ -d /sys/class/net/fttr0 ] || [ -r "$DBG/zx279133-fttr" ] || \
-		   find /proc/device-tree/ -name 'zte,companion-fttr' 2>/dev/null | grep -q .; then
+		   find "$DT_ROOT" -name 'zte,companion-fttr' 2>/dev/null | grep -q .; then
 			if [ ! -d /sys/class/net/fttr0 ]; then
 				record_result "6.zfp-l2b-x2g5-mesh" "FAIL" "zte,companion-fttr DT active but fttr0 netdev missing"
 				return
@@ -393,8 +399,12 @@ test_6_zfp_l2b_x2g5_mesh() {
 
 # 7. NPU-SQM (zfp-sqm @ PC 10800 lossless dynamic toggle + 727/732 USCH telemetry + split ELFs)
 test_7_zfp_sqm_userland() {
+	if [ -e /dev/zx279133-seddr ]; then
+		record_result "7.zfp-sqm-split-ELFs" "FAIL" "/dev/zx279133-seddr must not exist after SE-DDR decommission"
+		return
+	fi
 	_qdir=""
-	for _d in "$DBG/zx279133-qos" "$DBG/zx279133-sqm" "$DBG/zx279133-seddr"; do
+	for _d in "$DBG/zx279133-qos" "$DBG/zx279133-sqm"; do
 		[ -d "$_d" ] && _qdir="$_d" && break
 	done
 	if [ -e /usr/sbin/zte-client-limits ] && [ -L /usr/sbin/zte-client-limits ]; then

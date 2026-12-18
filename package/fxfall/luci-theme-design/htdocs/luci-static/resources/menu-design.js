@@ -164,15 +164,38 @@ return baseclass.extend({
 			return Promise.resolve(false);
 
 		return this.getConditionalMenuStamp().then(L.bind(function(stamp) {
-			var previousStamp = window.localStorage.getItem(storageKey);
+			var previousStamp = null;
+			var storageAvailable = true;
 
-			if (!force && previousStamp === stamp)
-				return false;
+			try {
+				previousStamp = window.localStorage.getItem(storageKey);
+			} catch (e) {
+				storageAvailable = false;
+			}
+
+			if (!force) {
+				if (!storageAvailable)
+					return false;
+
+				/* First visit in this browser: just record the stamp. Treating a
+				 * missing stamp as a change used to flush the menu cache and trigger
+				 * a second ui.menu.load().then(render) during the very first page
+				 * load, duplicating the sidebar menu. */
+				if (previousStamp === null) {
+					try { window.localStorage.setItem(storageKey, stamp); } catch (e) {}
+					return false;
+				}
+
+				if (previousStamp === stamp)
+					return false;
+			}
 
 			return this.flushBackendMenuCache().then(function() {
 				// Reload only the menu: navigating here can abort form saves.
 				ui.menu.menu = null;
-				window.localStorage.setItem(storageKey, stamp);
+				if (storageAvailable) {
+					try { window.localStorage.setItem(storageKey, stamp); } catch (e) {}
+				}
 				return true;
 			});
 		}, this));
@@ -186,14 +209,25 @@ return baseclass.extend({
 
 		// 兼容新旧版本的 dispatchpath
 		var dispatchpath = L.env.dispatchpath || [];
+		var tabRendered = false;
 		if (dispatchpath.length >= 3) {
 			for (var i = 0; i < 3 && node; i++) {
-				node = node.children[dispatchpath[i]];
+				node = node.children ? node.children[dispatchpath[i]] : null;
 				url = url + (url ? '/' : '') + dispatchpath[i];
 			}
 
-			if (node)
+			if (node) {
 				this.renderTabMenu(node, url);
+				tabRendered = true;
+			}
+		}
+
+		if (!tabRendered) {
+			var tabContainer = document.querySelector('#tabmenu');
+			if (tabContainer) {
+				tabContainer.textContent = '';
+				tabContainer.style.display = 'none';
+			}
 		}
 
 		if (!this._boundEvents) {
@@ -277,10 +311,17 @@ return baseclass.extend({
 	renderMainMenu: function(tree, url, level) {
 		var l = (level || 0) + 1,
 		    ul = E('ul', { 'class': level ? 'slide-menu' : 'nav' }),
-		    children = ui.menu.getChildren(tree);
+		    children = ui.menu.getChildren(tree),
+		    container = (l == 1) ? document.querySelector('#mainmenu') : null;
 
-		if (children.length == 0 || l > 2)
+		if (container)
+			container.textContent = '';
+
+		if (children.length == 0 || l > 2) {
+			if (container)
+				container.style.display = 'none';
 			return E([]);
+		}
 		for (var i = 0; i < children.length; i++) {
 			var isActive = ((L.env.dispatchpath[l] == children[i].name) && (L.env.dispatchpath[l - 1] == tree.name)),
 				submenu = this.renderMainMenu(children[i], url + '/' + children[i].name, l),
@@ -304,9 +345,7 @@ return baseclass.extend({
 			]));
 		}
 
-		if (l == 1) {
-			var container = document.querySelector('#mainmenu');
-
+		if (container) {
 			container.appendChild(ul);
 			container.style.display = '';
 		}
@@ -317,8 +356,10 @@ return baseclass.extend({
 	renderModeMenu: function(tree) {
 		var ul = document.querySelector('#modemenu');
 		if (!ul) return;
-		
+
+		ul.textContent = '';
 		var children = ui.menu.getChildren(tree);
+		var renderedMain = false;
 
 		// 兼容新旧版本的 requestpath
 		var requestpath = L.env.requestpath || [];
@@ -333,15 +374,25 @@ return baseclass.extend({
 				}, [ _(children[i].title) ])
 			]));
 
-			if (isActive)
+			if (isActive) {
 				this.renderMainMenu(children[i], children[i].name);
+				renderedMain = true;
+			}
 
 			if (i > 0 && i < children.length)
 				ul.appendChild(E('li', {'class': 'divider'}, [E('span')]))
 		}
 
-		if (children.length > 1 && ul.parentElement)
-			ul.parentElement.style.display = '';
+		if (!renderedMain) {
+			var mainContainer = document.querySelector('#mainmenu');
+			if (mainContainer) {
+				mainContainer.textContent = '';
+				mainContainer.style.display = 'none';
+			}
+		}
+
+		if (ul.parentElement)
+			ul.parentElement.style.display = (children.length > 1) ? '' : 'none';
 	},
 
 	renderTabMenu: function(tree, url, level) {
@@ -350,6 +401,14 @@ return baseclass.extend({
 			ul = E('ul', { 'class': 'tabs' }),
 			children = ui.menu.getChildren(tree),
 			activeNode = null;
+
+		if (!container)
+			return E([]);
+
+		if (l == 1) {
+			container.textContent = '';
+			container.style.display = 'none';
+		}
 
 		if (children.length == 0)
 			return E([]);

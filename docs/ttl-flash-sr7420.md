@@ -268,7 +268,7 @@ sysupgrade /tmp/fw.img
 5. **A 槽长期保留原厂**：日常升级只重写 B 槽；若需要重新原厂→ZWRT，走 §二 的流程即可。请勿手工覆盖 A 槽或版本头。
 6. **2.5G 电口**：4×2.5G RJ45（RTL8372N DSA）已完成驱动、端口映射与桥接验证，但有限测试中没有 2.5G 对端，**尚未做 2.5G 线速/吞吐实测**（v4.0 记录为 1G 对端链路与 10G SFP+ 对测；2.5G 对端吞吐待补测）。
 7. **10G 吞吐受 CPU 限制**：10G SFP+ 链路已实测 `10Gbps/Full`；v4.0 iperf3 实测单流 1.11 Gbps、4 流 1.60 Gbps、反向 4 流 2.22 Gbps（旧基线 1.39/1.82/1.58 Gbps），瓶颈在 CPU 终结而非链路；开启 NPU 硬件加速的转发路径需结合具体业务另行评估。
-8. **PCIe1 限 Gen2**：第二张 QCN9224（2.4G）所在 `pcie1` 在 Gen3 下能建链但固件启动（WMI unified ready）超时，因此当前固定为 Gen2；`pcie0`（5G）使用 Gen3。
+8. **双卡均 Gen3**：`pcie0`（5G）与 `pcie1`（2.4G）均使用 Gen3；早期的 `pcie1` Gen2 限制源自对 WMI unified ready 超时的误判，最终根因是 dual-MAC 固件/单 MAC 驱动不匹配，已通过移除 `qcom,ath12k-dualmac-fallback` 修复，实测双卡 Gen3 正常。
 9. **MLO 为 hostapd 级开关**：默认普通双频 WiFi（v4.0 默认 SSID 为 `ZWRT-2G` / `ZWRT-5G`，请自行设置加密）；执行 `sr7420-mlo on`（`wifi reload`，数秒生效，无需重启）使用 `option mlo=1` 建立 `ap-mld0`/`ap-mld1`，`sr7420-mlo off` 回退普通双频；`sr7420-mlo status [json]` 可查看当前状态。驱动级回退（回到双 wiphy）不支持热切换，需改设备树/驱动后重刷。
 10. **网口状态 LED 未接管**：前面板红/白状态灯和 3 块 RGB 灯板由 `sr7420-led` 管理；4×2.5G RJ45 网口 LED 仍依赖硬件默认行为，未由软件接管。
 11. **Wi-Fi 依赖外部固件/板级数据**：`ath12k` 使用 `ath12k-firmware-qcn9274` 与按原厂 BDF 生成的 `board-2.bin`（两张卡分别为 2.4G/5G 分配 board-id）；原厂 `wifi` 分区只读保留为校准来源，v4.0 的 ath12k 校准提取 hotplug 在 `wlan` 标签缺失时回退查找 `wifi` 标签（SR7420 原厂标签为 `wifi`）。升级内核/backports/firmware 后需回归双频与 MLO（v4.0 双频/MLO 已验证）。

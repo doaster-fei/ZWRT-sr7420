@@ -14,6 +14,7 @@
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/leds/common.h>
+#include <dt-bindings/thermal/thermal.h>
 
 #include "zx279133.dtsi"
 
@@ -52,13 +53,16 @@
 		/* Two QCN6224 (qcn9274 hw2.0) cards each request a 28 MiB
 		 * HOST_DDR DMA region (plus MLO/pageable and 512 KiB MHI
 		 * segments).  The config default CONFIG_CMA_SIZE_MBYTES=32 is
-		 * consumed entirely by the first card, so reserve a 128 MiB
-		 * default CMA pool here; G7715V5 uses the same DT scheme.
+		 * consumed entirely by the first card.  A 128 MiB pool was
+		 * tested and left only 139 free pages after the first card,
+		 * so the second card's QMI target-memory allocation failed
+		 * (-EINVAL); reserve 256 MiB here.  G7715V5 uses the same DT
+		 * scheme with 96 MiB for its single card.
 		 */
 		linux_cma: linux-cma {
 			compatible = "shared-dma-pool";
 			reusable;
-			size = <0x0 0x10000000>;	/* 128 MiB */
+			size = <0x0 0x10000000>;	/* 256 MiB */
 			alignment = <0x0 0x00200000>;	/* 2 MiB */
 			linux,cma-default;
 		};
@@ -102,6 +106,30 @@
 	thermal-zones {
 		soc-thermal {
 			thermal-sensors = <&pvt>;
+
+			polling-delay-passive = <250>;
+			polling-delay = <1000>;
+
+			trips {
+				cpu_alert: trip-point0 {
+					temperature = <85000>;
+					hysteresis = <2000>;
+					type = "passive";
+				};
+
+				cpu_crit: trip-point1 {
+					temperature = <105000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				cpu-cooling {
+					trip = <&cpu_alert>;
+					cooling-device = <&{/cpus/cpu@0} THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+				};
+			};
 		};
 	};
 };
@@ -321,10 +349,12 @@
 	cpus {
 		cpu@0 {
 			/delete-property/ cpu-supply;
+			#cooling-cells = <2>;
 		};
 
 		cpu@1 {
 			/delete-property/ cpu-supply;
+			#cooling-cells = <2>;
 		};
 	};
 };
@@ -475,13 +505,8 @@
 
 &pcie1 {
 	bus-range = <0x00 0xff>;
-	/*
-	 * dtsi default is 2 (Gen2).  Gen3 link training succeeds but the
-	 * second QCN6224 never finishes firmware boot (WMI unified ready
-	 * times out), which points at signal integrity on this RC.  Keep
-	 * Gen2 here until the link is fully validated.
-	 */
-	max-link-speed = <2>;
+	/* Both QCN9224 cards run at the default Gen3 link speed. */
+	max-link-speed = <3>;
 	clocks = <&topcrm ZX279133_TOPCRM_CLK_PCIE_PCLK>,
 		 <&topcrm ZX279133_TOPCRM_CLK_PCIE_CCI_ACLK>,
 		 <&topcrm ZX279133_TOPCRM_CLK_PCIE_REF>;

@@ -1033,7 +1033,7 @@ Signed-off-by: OpenWrt ZTE ZX279133 Maintainers <maintainers@immortalwrt.org>
  	struct net_device *pon_ndev;
  	struct zx279133_netdev_stats pon_stats;
  	struct zx279133_netdev_stats stats;
-@@ -1232,6 +1234,7 @@
+@@ -1233,6 +1235,7 @@
  	bool se_hash_prepared;
  	bool se_age_done;
  	bool ppu_mcode_prepared;
@@ -1041,7 +1041,7 @@ Signed-off-by: OpenWrt ZTE ZX279133 Maintainers <maintainers@immortalwrt.org>
  	u32 ppu_firmware_crc32;
  	bool vid_key_active;
  	bool ppu_version_valid;
-@@ -1589,6 +1592,7 @@
+@@ -1590,6 +1593,7 @@
  void zx279133_flow_offload_flush(struct zx279133_eth *eth);
  int zx279133_flow_offload_reset(struct zx279133_eth *eth);
  bool zx279133_flow_offload_active(struct zx279133_eth *eth);
@@ -2376,7 +2376,7 @@ Signed-off-by: OpenWrt ZTE ZX279133 Maintainers <maintainers@immortalwrt.org>
  				continue;
 --- a/drivers/net/ethernet/zte/zx279133-main.c
 +++ b/drivers/net/ethernet/zte/zx279133-main.c
-@@ -283,6 +283,9 @@
+@@ -284,6 +284,9 @@
  	}
  	zx279133_xmac_stats_start(eth);
  	zx279133_ptp_start(eth);
@@ -2386,7 +2386,7 @@ Signed-off-by: OpenWrt ZTE ZX279133 Maintainers <maintainers@immortalwrt.org>
  	if (eth->multi_port_mode)
  		zx279133_wan_port_schedule_sync(eth);
  
-@@ -312,6 +315,7 @@
+@@ -313,6 +316,7 @@
  	zx279133_ptp_stop(eth);
  	zx279133_xmac_set_enabled(eth, false);
  	zx279133_flow_offload_flush(eth);
@@ -2394,7 +2394,7 @@ Signed-off-by: OpenWrt ZTE ZX279133 Maintainers <maintainers@immortalwrt.org>
  	if (READ_ONCE(eth->ppu_sqm_ext_active))
  		(void)zx279133_ppu_sqm_hooks_set(eth, false);
  	zx279133_qos_stop(eth);
-@@ -1016,7 +1020,8 @@
+@@ -1017,7 +1021,8 @@
  	if (netif_is_bridge_master(base))
  		return true;
  	if (base == eth->ndev || base == eth->lan_ndev ||
@@ -2404,7 +2404,7 @@ Signed-off-by: OpenWrt ZTE ZX279133 Maintainers <maintainers@immortalwrt.org>
  		return true;
  	for (i = 0; i < ARRAY_SIZE(eth->phys_ports); i++) {
  		if (READ_ONCE(eth->phys_ports[i].ndev) == base)
-@@ -2213,6 +2218,10 @@
+@@ -2231,6 +2236,10 @@
  		return dev_err_probe(dev, ret,
  				     "failed to register companion mini-OLT netdev\n");
  

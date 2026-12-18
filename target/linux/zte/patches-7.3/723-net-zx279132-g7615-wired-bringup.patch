@@ -24,7 +24,7 @@ zero behavioral impact on ZX279133; Wi-Fi/PCIe/WOE/PON/offload untouched):
 ---
 --- a/drivers/phy/zte/phy-zx279133-uni-serdes.c
 +++ b/drivers/phy/zte/phy-zx279133-uni-serdes.c
-@@ -274,6 +274,10 @@
+@@ -275,6 +275,10 @@
  	for (i = 0; i < count; i++) {
  		u32 val = profile[i];
  
@@ -35,7 +35,7 @@ zero behavioral impact on ZX279133; Wi-Fi/PCIe/WOE/PON/offload untouched):
  		/*
  		 * OEM plat_132.ko:uni_serdes1_mode_set() keeps offset +0x258
  		 * at 0x08b80050 (whereas uni_serdes_init(0) overrides +0x58 to
-@@ -334,9 +338,15 @@
+@@ -335,9 +339,15 @@
  		zx279133_uni_serdes_disable_hw(priv);
  	}
  
@@ -73,7 +73,7 @@ zero behavioral impact on ZX279133; Wi-Fi/PCIe/WOE/PON/offload untouched):
  
  	value = zx279133_xpcs_read(eth, MDIO_MMD_PCS, ZX279133_XPCS_BYPASS_REG);
  	if (value < 0)
-@@ -473,7 +477,7 @@
+@@ -598,7 +602,7 @@
  	else
  		writel(value & ~ZX279133_XMAC_HALF_DUPLEX,
  		       xmac + ZX279133_XMAC_DUPLEX);
@@ -82,7 +82,7 @@ zero behavioral impact on ZX279133; Wi-Fi/PCIe/WOE/PON/offload untouched):
  	       xmac + ZX279133_XMAC_RX_CTRL);
  	writel(0x80000001, xmac + ZX279133_XMAC_FRAME_CFG);
  	writel(2, xmac + ZX279133_XMAC_MODE_CFG);
-@@ -551,10 +555,37 @@
+@@ -676,10 +680,49 @@
  				   control & ~MDIO_CTRL1_LPOWER);
  }
  
@@ -117,11 +117,23 @@ zero behavioral impact on ZX279133; Wi-Fi/PCIe/WOE/PON/offload untouched):
  				    phy_interface_t interface)
  {
 -	bool restart_uni = eth->zx201_tagging &&
-+	bool restart_uni = !eth->is_zx279132 && eth->zx201_tagging &&
++	/*
++	 * The XMAC1 soft reset below pulses SYS_SOFT_RESET BIT(11) in the
++	 * shared 0x2c0004 word.  On SR7420 the PON SerDes RX channel then
++	 * loses CDR lock: 0x160000e4 bit1 goes 1 -> 0 while bit0 (LOS)
++	 * stays 0, i.e. light is still present but the RX channel is no
++	 * longer locked.  A plain delay does not restore the 49-word SerDes
++	 * profile or the RX adaptation state.
++	 * The vendor xmac_init_by_work_mode() always re-runs uni_serdes_init()
++	 * (PON SerDes mode 13 via zx_pon_clk_reset_init()) after xmac_reset(),
++	 * so power-cycle the SerDes for every 10GBASE-R user, not only the
++	 * ZX201 companion.
++	 */
++	bool restart_uni = !eth->is_zx279132 &&
  			   interface == PHY_INTERFACE_MODE_10GBASER;
  	u32 gate, value;
  	int ret;
-@@ -592,6 +623,9 @@
+@@ -724,6 +767,9 @@
  
  	zx279133_xmac_program(eth,
  		interface == PHY_INTERFACE_MODE_10GBASER ? 0 : 6, DUPLEX_FULL);
@@ -131,7 +143,7 @@ zero behavioral impact on ZX279133; Wi-Fi/PCIe/WOE/PON/offload untouched):
  	gate = readl(eth->base + 0x00b8);
  	if (gate & BIT(4))
  		writel(gate & ~BIT(4), eth->base + 0x00b8);
-@@ -635,6 +669,9 @@
+@@ -767,6 +813,9 @@
  
  	zx279133_xmac_program(eth, speed_code, duplex);
  
@@ -143,7 +155,7 @@ zero behavioral impact on ZX279133; Wi-Fi/PCIe/WOE/PON/offload untouched):
  		writel(gate & ~BIT(4), eth->base + 0x00b8);
 --- a/drivers/net/ethernet/zte/zx279133-main.c
 +++ b/drivers/net/ethernet/zte/zx279133-main.c
-@@ -2024,8 +2024,8 @@
+@@ -2042,8 +2042,8 @@
  	ndev->netdev_ops = &zx279133_netdev_ops;
  	ndev->ethtool_ops = &zx279133_ethtool_ops;
  	ndev->priv_flags |= IFF_LIVE_ADDR_CHANGE;

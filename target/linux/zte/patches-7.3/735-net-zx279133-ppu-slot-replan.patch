@@ -294,7 +294,7 @@ static_assert boundary locking:
  #include <linux/bitfield.h>
 --- a/drivers/net/ethernet/zte/zx279133-main.c
 +++ b/drivers/net/ethernet/zte/zx279133-main.c
-@@ -1612,7 +1612,28 @@
+@@ -1613,7 +1613,28 @@
  			eth->primary_hw_port = 6;
  		}
  	}

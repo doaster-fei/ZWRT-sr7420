@@ -4570,7 +4570,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  	 * written under datapath_lock.
  	 */
  	unsigned long multi_wan_ports;
-@@ -1264,6 +1378,10 @@
+@@ -1265,6 +1379,10 @@
  	u16 rx_page_map_high_water;
  	/* Serializes TX ring ownership against NAPI completion. */
  	spinlock_t tx_lock;
@@ -4581,7 +4581,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  	/* Serializes RX and local interrupt enable state. */
  	spinlock_t irq_lock;
  	/* Serializes shared XMAC reset and SOPC state with the LAN child. */
-@@ -1299,6 +1417,9 @@
+@@ -1300,6 +1418,9 @@
  	bool rx_hash_active;
  	bool rx_hash_ipv6_active;
  	bool rx_hash_esp_active;
@@ -4591,7 +4591,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  	bool ppu_tun_ext_active;
  	u64 ppu_tun_d04_prog[ZX279133_PPU_TUN_D04_WORDS];
  	atomic64_t rx_esp_hash_packets;
-@@ -1383,6 +1504,7 @@
+@@ -1384,6 +1505,7 @@
  	spinlock_t wifi_sta_lock;
  	spinlock_t wifi_reorder_lock;
  	DECLARE_BITMAP(wifi_sta_slot_used, ZX279133_WIFI_MAX_STA_SLOTS);
@@ -4599,7 +4599,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  	struct zx279133_wifi_sta_entry wifi_stas[ZX279133_WIFI_MAX_WCIDS];
  	struct zx279133_wifi_ba_entry wifi_bas[ZTE_WOE_REORDER_MAX_BAIDS];
  	zte_wifi_rx_trap_cb_t __rcu wifi_rx_trap_cb;
-@@ -1642,7 +1764,8 @@
+@@ -1643,7 +1765,8 @@
  int zx279133_tun_apply_cmd(struct zx279133_eth *eth, const char *buf,
  			   size_t count);
  int zx279133_tun_apply_cmd_rtnl(struct zx279133_eth *eth, const char *buf,
@@ -4609,7 +4609,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  void zx279133_tun_schedule_refresh(struct zx279133_eth *eth);
  int zx279133_ppu_sqm_hooks_set(struct zx279133_eth *eth, bool arm);
  int zx279133_np_sqm_runtime_sync(struct zx279133_eth *eth, bool enabled);
-@@ -1652,7 +1775,7 @@
+@@ -1653,7 +1776,7 @@
  void zx279133_route_set(struct zx279133_eth *eth, bool enabled);
  int zx279133_vlan_runtime_prepare(struct zx279133_eth *eth);
  int zx279133_direct_port_bringup(struct zx279133_eth *eth, u32 hw_port);
@@ -4618,7 +4618,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  int zx279133_spa_pkt_type_runtime(struct zx279133_eth *eth);
  int zx279133_spa_install_zx201_tpids(struct zx279133_eth *eth);
  void zx279133_smac_init(struct zx279133_eth *eth, unsigned int smac_idx);
-@@ -1768,6 +1891,7 @@
+@@ -1769,6 +1892,7 @@
  				    unsigned int smac_idx);
  void zx279133_xmac_stats_work(struct work_struct *work);
  
@@ -5094,7 +5094,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  };
 --- a/drivers/net/ethernet/zte/zx279133-main.c
 +++ b/drivers/net/ethernet/zte/zx279133-main.c
-@@ -780,12 +780,16 @@
+@@ -781,12 +781,16 @@
  			}
  		}
  		if (!lan_dev) {
@@ -5113,7 +5113,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  		}
  		if (lan_dev) {
  			struct in_device *in_dev = __in_dev_get_rtnl(lan_dev);
-@@ -1026,6 +1030,7 @@
+@@ -1027,6 +1031,7 @@
  	if (netif_is_bridge_master(base))
  		return true;
  	if (base == eth->ndev || base == eth->lan_ndev ||
@@ -5121,7 +5121,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  	    base == READ_ONCE(eth->pon_ndev) ||
  	    zx279133_usb_dev_owned(eth, base))
  		return true;
-@@ -1191,7 +1196,8 @@
+@@ -1192,7 +1197,8 @@
  }
  
  int zx279133_tun_apply_cmd_rtnl(struct zx279133_eth *eth, const char *buf,
@@ -5131,7 +5131,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  {
  	struct zx279133_tun_ctx *sync_old = NULL;
  	struct zx279133_tun_cfg next_cfg;
-@@ -1200,6 +1206,8 @@
+@@ -1201,6 +1207,8 @@
  	int ret = 0;
  
  	ASSERT_RTNL();
@@ -5140,7 +5140,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  	if (!eth)
  		return -ENODEV;
  	if (eth->is_zx279132)
-@@ -1361,23 +1369,30 @@
+@@ -1362,23 +1370,30 @@
  					  next_cfg.enabled ? NULL : &sync_old);
  out_unlock:
  	mutex_unlock(&eth->datapath_lock);
@@ -5184,7 +5184,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  	return ret;
  }
  
-@@ -1390,12 +1405,14 @@
+@@ -1391,12 +1406,14 @@
  		return -ENODEV;
  
  	return sysfs_emit(buf,
@@ -5203,7 +5203,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  			  (long long)atomic64_read(&eth->rx_esp_hash_packets));
  }
  static DEVICE_ATTR_RO(npu_esp_rss);
-@@ -1495,8 +1512,8 @@
+@@ -1496,8 +1513,8 @@
  		"enabled=%u active=%u auto=%u route=%u ppu_armed=%u ppu_pc=%u..%u tun_dev=%s bound_dev=%s tun_devs=%s lan_dev=%s lan_gw_mac=%pM lan_net=%pI4 lan_mask=%pI4 fakeip4=%pI4/%u fakeip6=%pI6c/%u bypass_ports=%s bypass_ips=%s acl_mode=%s acl_macs=%s rx_xmit_packets=%llu rx_xmit_bytes=%llu rx_csum_valid=%llu rx_route_hits=%llu rx_bypass_hits=%llu rx_ring_drops=%llu rx_fallbacks=%llu\n",
  		eth->tun_cfg.enabled, !!ctx, eth->tun_cfg.auto_discover,
  		eth->tun_cfg.route_fib, READ_ONCE(eth->ppu_tun_ext_active),
@@ -5214,7 +5214,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  		eth->tun_cfg.tun_name[0] ? eth->tun_cfg.tun_name : "auto",
  		(ctx && ctx->tun_dev) ? ctx->tun_dev->name : "none",
  		devs_list,
-@@ -1671,6 +1688,7 @@
+@@ -1672,6 +1689,7 @@
  	spin_lock_init(&eth->rx_buffer_lock);
  	atomic_set(&eth->rx_poll_active, 0);
  	spin_lock_init(&eth->tx_lock);

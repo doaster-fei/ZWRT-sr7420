@@ -1,17 +1,19 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# SR7420 (ZXSLC BE7200 MAX) board defaults (AP/bridge mode, like the vendor
-# A slot):
-# - eth4 (SFP/XMAC1), the RTL8372N DSA ports (lan1..lan4) and the Wi-Fi APs
-#   are all bridged into br-lan; the management address is a static LAN
-#   default and the upstream gateway keeps serving DHCP
+# SR7420 (ZXSLC BE7200 MAX) board defaults (standard router mode):
+# - the rear panel has LAN3/LAN2/LAN1/WAN 2.5G RJ45 ports and an SFP+ 10G
+#   cage; the RTL8372N PHY 7 (DT label "wan") is the panel WAN port and
+#   eth4 (XMAC1/SFP+) plus lan1..lan3 are LAN
+# - WAN gets DHCP from the uplink; LAN is br-lan (eth4 lan1..lan3 + Wi-Fi)
+#   with the standard 192.168.1.1/24 address and LAN DHCP server enabled
 # - an optional local /etc/sr7420-site.sh hook (site-specific Wi-Fi settings)
 #   is run once the wiphy is registered
 #
-# v4.0 board.d/02_network discovers the DT topology first (wan = eth4,
-# lan = lan1..lan4); this board defaults script overrides it with the
-# AP/bridge default.
+# A previous AP/bridge default (marker value 1) is migrated unless its LAN
+# address was customised, in which case the existing bridge setup is left
+# alone.  The marker lives in /etc/config/system so keep-settings upgrades
+# preserve it.
 
 board="$(cat /tmp/sysinfo/board_name 2>/dev/null)"
 if [ -z "$board" ] && [ -r /proc/device-tree/compatible ]; then
@@ -20,12 +22,13 @@ fi
 [ "$board" = "zte,zx279133-sr7420" ] || exit 0
 
 
-# AP/bridge mode: SFP uplink + RTL8372N LAN ports + Wi-Fi all in br-lan, the
-# management address sits on the upstream subnet and DHCP stays on the gateway.
-# Run only once per installation: uci-defaults from a new rootfs run again on
-# every sysupgrade, so gate the network defaults on a marker stored in
-# /etc/config/system (which keep-settings upgrades preserve).
-if [ "$(uci -q get system.@system[0].sr7420_net_defaults)" != "1" ]; then
+# Standard router mode: physical WAN is the panel WAN RJ45 ("wan"), LAN is
+# the 10G SFP+ cage (eth4) and lan1..lan3, with the LAN DHCP server serving
+# clients.  Run only once per installation; a customised old AP/bridge
+# installation (marker 1 with a non-default LAN address) is left untouched.
+marker="$(uci -q get system.@system[0].sr7420_net_defaults)"
+lan_ip="$(uci -q get network.lan.ipaddr)"
+if [ "$marker" != "2" ] && ! { [ "$marker" = "1" ] && [ -n "$lan_ip" ] && [ "$lan_ip" != "192.168.1.1" ]; }; then
 	uci -q delete network.wan
 	uci -q delete network.wan6
 	uci -q delete network.rj45
@@ -36,17 +39,25 @@ if [ "$(uci -q get system.@system[0].sr7420_net_defaults)" != "1" ]; then
 	uci set network.brlan=device
 	uci set network.brlan.name='br-lan'
 	uci set network.brlan.type='bridge'
-	uci set network.brlan.ports='eth4 lan1 lan2 lan3 lan4'
+	uci set network.brlan.ports='eth4 lan1 lan2 lan3'
 	uci -q delete network.lan
 	uci set network.lan=interface
 	uci set network.lan.device='br-lan'
 	uci set network.lan.proto='static'
 	uci set network.lan.ipaddr='192.168.1.1'
 	uci set network.lan.netmask='255.255.255.0'
-	uci -q set dhcp.lan.ignore='1'
+	uci set network.wan=interface
+	uci set network.wan.device='wan'
+	uci set network.wan.proto='dhcp'
+	uci set network.wan6=interface
+	uci set network.wan6.device='wan'
+	uci set network.wan6.proto='dhcpv6'
+	uci -q get dhcp.lan >/dev/null || uci set dhcp.lan=dhcp
+	uci set dhcp.lan.interface='lan'
+	uci -q delete dhcp.lan.ignore
 	uci commit network
 	uci commit dhcp
-	uci -q set system.@system[0].sr7420_net_defaults='1'
+	uci -q set system.@system[0].sr7420_net_defaults='2'
 	uci commit system
 fi
 

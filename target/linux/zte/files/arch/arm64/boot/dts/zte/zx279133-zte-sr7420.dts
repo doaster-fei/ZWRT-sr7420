@@ -196,7 +196,12 @@
 			#address-cells = <1>;
 			#size-cells = <0>;
 
-			/* Four 2.5G RJ45 ports on RTL8372N PHY 4..7. */
+			/*
+			 * Panel labels (rear, left to right): LAN3, LAN2, LAN1,
+			 * WAN.  The four 2.5G RJ45 ports are RTL8372N PHY 4..7;
+			 * PHY 7 is the panel WAN port.  The 10G SFP+ cage is
+			 * XMAC1 (eth4) and is a LAN port, it is not labelled WAN.
+			 */
 			port@4 {
 				reg = <4>;
 				label = "lan1";
@@ -217,7 +222,7 @@
 
 			port@7 {
 				reg = <7>;
-				label = "lan4";
+				label = "wan";
 				phy-mode = "internal";
 			};
 

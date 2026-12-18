@@ -17,7 +17,7 @@ Signed-off-by: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
 
 --- a/drivers/net/wireless/ath/ath12k/wmi.c
 +++ b/drivers/net/wireless/ath/ath12k/wmi.c
-@@ -499,6 +499,7 @@
+@@ -508,6 +508,7 @@
  	struct ath12k_pdev_cap *pdev_cap = &pdev->cap;
  	struct ath12k_fw_pdev *fw_pdev;
  	u32 supported_bands;
@@ -25,7 +25,7 @@ Signed-off-by: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
  	u32 phy_map;
  	u32 hw_idx, phy_idx = 0;
  	int i;
-@@ -524,13 +525,43 @@
+@@ -533,13 +534,43 @@
  	mac_caps = wmi_mac_phy_caps + phy_idx;
  	supported_bands = le32_to_cpu(mac_caps->supported_bands);
  

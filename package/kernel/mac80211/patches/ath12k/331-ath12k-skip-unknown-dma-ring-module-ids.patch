@@ -28,7 +28,7 @@ Signed-off-by: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
  
  	dma_caps_parse->n_dma_ring_caps = 0;
  	dma_caps = (struct ath12k_wmi_dma_ring_caps_params *)ptr;
-@@ -4736,25 +4736,35 @@
+@@ -4736,27 +4736,37 @@
  		return ret;
  
  	dir_buff_caps = ab->db_caps;
@@ -75,3 +75,5 @@ Signed-off-by: doaster-fei <370551777+doaster-fei@users.noreply.github.com>
 -	ath12k_wmi_free_dbring_caps(ab);
 -	return ret;
  }
+ 
+ static void

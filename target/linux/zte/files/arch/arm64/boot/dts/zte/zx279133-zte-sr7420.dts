@@ -127,6 +127,19 @@
 			};
 		};
 	};
+
+	soc {
+		/*
+		 * Factory product_vid=25 (0x19), U-Boot "vid=25-SR7420";
+		 * collected from the vendor boot log and the tags partition.
+		 * The vendor firmware does not expose a version string here.
+		 */
+		bdinfo@0 {
+			compatible = "zxic,zx279133-board", "zxic,zx-board";
+			board_info_id = <0x19>;
+			board_info_name = "SR7420";
+		};
+	};
 };
 
 &uart0 {

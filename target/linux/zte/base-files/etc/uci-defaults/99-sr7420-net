@@ -52,8 +52,21 @@ if [ "$marker" != "2" ] && ! { [ "$marker" = "1" ] && [ -n "$lan_ip" ] && [ "$la
 	uci set network.wan6=interface
 	uci set network.wan6.device='wan'
 	uci set network.wan6.proto='dhcpv6'
+	# Some older AP installations dropped the dnsmasq section from
+	# /etc/config/dhcp; restore a minimal one so the LAN DHCP server runs.
+	if ! uci -q get dhcp.@dnsmasq[0] >/dev/null; then
+		uci add dhcp dnsmasq >/dev/null
+		uci set dhcp.@dnsmasq[0].domain='lan'
+		uci set dhcp.@dnsmasq[0].local='/lan/'
+		uci set dhcp.@dnsmasq[0].authoritative='1'
+		uci set dhcp.@dnsmasq[0].expandhosts='1'
+		uci set dhcp.@dnsmasq[0].leasefile='/tmp/dhcp.leases'
+		uci set dhcp.@dnsmasq[0].resolvfile='/tmp/resolv.conf.d/resolv.conf.auto'
+		uci set dhcp.@dnsmasq[0].localuse='1'
+	fi
 	uci -q get dhcp.lan >/dev/null || uci set dhcp.lan=dhcp
 	uci set dhcp.lan.interface='lan'
+	uci set dhcp.lan.dhcpv4='server'
 	uci -q delete dhcp.lan.ignore
 	uci commit network
 	uci commit dhcp

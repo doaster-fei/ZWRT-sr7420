@@ -4,7 +4,7 @@
 - **Target Profile**：`zte_zxslc-sr7420`
 - **适配基线**：ZWRT v4.0（`ZFP V4.0` + 7 包解耦用户态；社区机型通配加载）
 - **验证状态**：v4.0 历史回归（启动、warm reboot、10G SFP+ 建链与 iperf3 吞吐、RTL8372N DSA、ath12k 双频/MLO 热切换、overlay 持久化、LED/按键驱动、CPU 频率调节、T1 trial 时序、U-Boot 白名单、坏内核 bootfail 3 次回退与 A CLI `fw_flashing` 恢复、`zwrt-ppu-selftest --all` FAIL=0）；合并上游 `next`（Linux 7.3.9 / backports 6.18.67）后已复测启动、warm reboot、trial、10G carrier、双频 AP/MLO、selftest、LED 与 overlay；iperf3 吞吐、CPU 调频、坏内核回退等沿用合并前 v4.0 实测记录。WiFi 客户端吞吐与 2.5G 对端吞吐未测
-- **硬件规格**：`ZX279133`（2× Cortex-A53 + 8 核 NPU）、1 GiB DDR、256 MiB SPI-NAND（Winbond W25N02KV）、`RTL8372N` 4× 2.5G RJ45（DSA `lan1`~`lan4`）+ 1× 10G SFP+（`eth4`，`XMAC1` 10GBASE-R）+ 2× Qualcomm QCN6224 Wi-Fi 7（`ath12k` 识别为 QCN9274 hw2.0）+ USB 3.0；前面板红/白状态灯、3 块 RGB 灯板（`PY32F030` MCU @ i2c0 `0x38`）与 reset / WPS 按键
+- **硬件规格**：`ZX279133`（2× Cortex-A53 + 8 核 NPU）、1 GiB DDR、256 MiB SPI-NAND（Winbond W25N02KV）、`RTL8372N` 4× 2.5G RJ45（面板 `LAN3/LAN2/LAN1/WAN`；DSA `lan1`~`lan3` + `wan`）+ 1× 10G SFP+（`eth4`，`XMAC1` 10GBASE-R，作为 LAN）+ 2× Qualcomm QCN6224 Wi-Fi 7（`ath12k` 识别为 QCN9274 hw2.0）+ USB 3.0；前面板红/白状态灯、3 块 RGB 灯板（`PY32F030` MCU @ i2c0 `0x38`）与 reset / WPS 按键
 - **引导 / 分区特点**：原厂双槽（A/B 各 80 MiB，固件版本头固定在 `slot + 0x43E0000`），`cspboot`/U-Boot 按版本头 `serial` 选槽；**ZWRT 安装在 B 槽，A 槽保留原厂固件作为回退槽**；镜像内嵌 patched8 U-Boot（必须在白名单内）
 
 > [!NOTE]
@@ -37,7 +37,7 @@
 - **原厂 Web 不可用**：原厂 Web 管理后台上传 ZWRT 包会报“完整性校验失败”，不写槽；原厂 Web 上传接口没有槽位参数，`fw_flashing` 同样没有选槽参数，恒写非活动槽（A 运行时即 B 槽）。
 - **U-Boot 白名单**：打包器与 `zte-fwslot check` 都要求镜像内嵌 U-Boot 的 CRC 为已知可用版本（`patched7` / `patched8`），非白名单 U-Boot 会被拒绝；这是为了防止“包内自洽但 U-Boot 本身有问题”导致刷完起不来。
 - **打包二进制哈希**：`sr7420-header.bin` sha256 `761b54a24178986ab8a84d26ea11e65caa0425da8023dd03bed4a997623c83d3`；`sr7420-uboot.bin`（patched8）sha256 `7210909f446a72b5644ada338a3f6fa8d879dda8db357cdf91d20bf08fca4797`。若上游不接受仓库内二进制，可从只读 `mtd0` 导出 U-Boot 后自行重打包。
-- **网络与默认管理地址**：原厂地址以设备当前配置为准；ZWRT 默认使用 AP/桥接模式（`br-lan` 包含 `eth4`、`lan1`–`lan4`，Wi-Fi AP 起来后也会加入 `br-lan`；DHCP 服务器关闭，由上级网关分配地址），默认管理地址为 `http://192.168.1.1`。LuCI 默认 `root` 空密码可直接登录；dropbear SSH 会拒绝空密码登录，远程 SSH 前需先通过串口 console 或 LuCI 设置 root 密码（或预置 `/etc/dropbear/authorized_keys`）。
+- **网络与默认管理地址**：原厂地址以设备当前配置为准；ZWRT 默认使用标准路由模式：面板 WAN 口（DSA `wan`）运行 `network.wan`（DHCP + `wan6`），`br-lan` 包含 `eth4`（10G SFP+ LAN）与 `lan1`–`lan3`（Wi-Fi AP 起来后也会加入 `br-lan`），LAN 为 `192.168.1.1/24` 并启用 DHCP 服务器，默认管理地址为 `http://192.168.1.1`。旧 AP/桥接默认且 LAN 地址已自定义的安装保持原样。LuCI 默认 `root` 空密码可直接登录；dropbear SSH 会拒绝空密码登录，远程 SSH 前需先通过串口 console 或 LuCI 设置 root 密码（或预置 `/etc/dropbear/authorized_keys`）。
 - **默认无线配置**：v4.0 的 `wifi-scripts` 会按频段生成默认 SSID `ZWRT-2G` / `ZWRT-5G`（默认不预置 WPA 密钥，请首次登录 LuCI 后立即设置加密）；MLO 默认关闭。需要站点定制时，可提供本地站点配置钩子（仅保存在设备 overlay，不随仓库分发），`99-sr7420-net` 会在无线设备就绪后调用并重载无线。
 - 下文统一使用 `192.168.1.x` 示例（电脑 `192.168.1.100`、设备 `192.168.1.1`），操作时请替换为设备实际地址。
 
@@ -267,11 +267,11 @@ sysupgrade /tmp/fw.img
 3. **U-Boot 级回退依赖冷启动**：坏内核时 U-Boot 停在 `=>`，看门狗在该路径不复位，3 次失败需要 3 次断电冷启，第 4 次上电才强制 A 槽；`bootfail` 达到阈值后保持 sticky，直到重刷 B 槽（`serial` 改变）或手工清除 `bootfail`。
 4. **Trial 确认窗口**：`sysupgrade` 写入后的 trial 窗口约 53 秒（`boot confirmed` 之前）；确认后系统不再触发 T1 回退——之后的用户态/网络故障不会自动切槽，但内核起不来仍由 `bootfail` 兜底。`fw_flashing -f` 写入的包默认不带 trial 标记。
 5. **A 槽长期保留原厂**：日常升级只重写 B 槽；若需要重新原厂→ZWRT，走 §二 的流程即可。请勿手工覆盖 A 槽或版本头。
-6. **2.5G 电口**：4×2.5G RJ45（RTL8372N DSA）已完成驱动、端口映射与桥接验证，但有限测试中没有 2.5G 对端，**尚未做 2.5G 线速/吞吐实测**（v4.0 记录为 1G 对端链路与 10G SFP+ 对测；2.5G 对端吞吐待补测）。
+6. **2.5G 电口**：4×2.5G RJ45（RTL8372N DSA：3 LAN + 1 WAN）已完成驱动、端口映射与桥接验证，但有限测试中没有 2.5G 对端，**尚未做 2.5G 线速/吞吐实测**（v4.0 记录为 1G 对端链路与 10G SFP+ 对测；2.5G 对端吞吐待补测）。
 7. **10G 吞吐受 CPU 限制**：10G SFP+ 链路已实测 `10Gbps/Full`；v4.0 iperf3 实测单流 1.11 Gbps、4 流 1.60 Gbps、反向 4 流 2.22 Gbps（旧基线 1.39/1.82/1.58 Gbps），瓶颈在 CPU 终结而非链路；开启 NPU 硬件加速的转发路径需结合具体业务另行评估。
 8. **双卡均 Gen3**：`pcie0`（5G）与 `pcie1`（2.4G）均使用 Gen3；早期的 `pcie1` Gen2 限制源自对 WMI unified ready 超时的误判，实际是单 MAC AMSS 固件与默认 dual-MAC WMI 端点配置不匹配，已由 `qcom,ath12k-single-mac` 将 WMI 端点上限设为 1 解决，实测双卡 Gen3 正常。
 9. **MLO 为 hostapd 级开关**：默认普通双频 WiFi（v4.0 默认 SSID 为 `ZWRT-2G` / `ZWRT-5G`，请自行设置加密）；执行 `sr7420-mlo on`（`wifi reload`，数秒生效，无需重启）使用 `option mlo=1` 建立 `ap-mld0`/`ap-mld1`，`sr7420-mlo off` 回退普通双频；`sr7420-mlo status [json]` 可查看当前状态。驱动级回退（回到双 wiphy）不支持热切换，需改设备树/驱动后重刷。
-10. **网口状态 LED 未接管**：前面板红/白状态灯和 3 块 RGB 灯板由 `sr7420-led` 管理；4×2.5G RJ45 网口 LED 仍依赖硬件默认行为，未由软件接管。
+10. **网口状态 LED 未接管**：前面板红/白状态灯和 3 块 RGB 灯板由 `sr7420-led` 管理；4×2.5G RJ45 与 SFP+ 网口 LED 仍依赖硬件默认行为，未由软件接管。
 11. **Wi-Fi 依赖外部固件/板级数据**：`ath12k` 使用 `ath12k-firmware-qcn9274` 与按原厂 BDF 生成的 `board-2.bin`（两张卡分别为 2.4G/5G 分配 board-id）；原厂 `wifi` 分区只读保留为校准来源，v4.0 的 ath12k 校准提取 hotplug 在 `wlan` 标签缺失时回退查找 `wifi` 标签（SR7420 原厂标签为 `wifi`）。升级内核/backports/firmware 后需回归双频与 MLO（v4.0 双频/MLO 已验证）。
 12. **v4.0 WOE/32B 描述符**：按 v4.0 指南，SR7420 在设备树中启用 `&woe`（`woe_ddr_reserved` @ `0x93000000`，32 MiB）、在 `&nppt` 声明 `zte,woe-ext-desc-32b`、在主卡（`pcie0`，5G 卡）节点声明 `zte,woe-offload`（WOE 池单所有者，`pcie1` 不声明），并对接 `zfp-woe-qca`；v4.0 实测主卡 `pcie0` 占用 WOE 池、`zwrt-ppu-selftest --all` 通过（未做吞吐对比）。
 13. **v4.0 回归状态**：启动与 warm reboot、10G SFP+ 建链与 iperf3 吞吐（单流 1.11G/4 流 1.60G/反向 2.22G）、RTL8372N DSA 端口、`ath12k` 双频/MLO 热切换、`Plugin/.owrt` 持久化、LED 与按键驱动、CPU 频率调节（`schedutil`，500 MHz–1.3 GHz OPP）、T1 trial 时序、U-Boot 白名单、坏内核 `bootfail` 3 次回退、A 原厂 `fw_flashing -f` 写回 B 及 `zwrt-ppu-selftest --all`（PASS=8/FAIL=0/SKIP=1）已在 v4.0 实机验证；WiFi 客户端吞吐与 2.5G 对端吞吐未测。

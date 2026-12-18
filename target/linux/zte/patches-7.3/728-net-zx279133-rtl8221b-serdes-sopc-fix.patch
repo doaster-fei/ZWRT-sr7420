@@ -209,7 +209,7 @@ no dedicated PHY reset GPIO, Issue #105):
  		.read_mmd	= rtl822xb_read_mmd,
 --- a/drivers/net/ethernet/zte/zx279133-mac.c
 +++ b/drivers/net/ethernet/zte/zx279133-mac.c
-@@ -725,19 +725,33 @@
+@@ -687,19 +687,33 @@
  	bool restart_uni = !eth->is_zx279132 &&
  			   interface == PHY_INTERFACE_MODE_10GBASER;
  	u32 gate, value;
@@ -249,7 +249,7 @@ no dedicated PHY reset GPIO, Issue #105):
  		eth->serdes_powered = false;
  	}
  	zx279133_xmac_reset(eth);
-@@ -751,7 +765,7 @@
+@@ -713,7 +727,7 @@
  	if (restart_uni) {
  		ret = phy_power_on(eth->serdes);
  		if (ret)
@@ -258,7 +258,7 @@ no dedicated PHY reset GPIO, Issue #105):
  		eth->serdes_powered = true;
  		usleep_range(2000, 2500);
  	}
-@@ -760,31 +774,60 @@
+@@ -722,31 +736,60 @@
  	else
  		ret = zx279133_xpcs_2500basex_quirk(eth);
  	if (ret)
@@ -331,7 +331,7 @@ no dedicated PHY reset GPIO, Issue #105):
  }
  
  static int zx279133_xmac_sgmii_init(struct zx279133_eth *eth, int speed,
-@@ -792,33 +835,35 @@
+@@ -754,33 +797,35 @@
  {
  	u32 gate, value;
  	u32 speed_code;
@@ -375,7 +375,7 @@ no dedicated PHY reset GPIO, Issue #105):
  	value = readl(eth->base + 0x343f0);
  	if (duplex == DUPLEX_HALF)
  		writel(value | zx279133_xmac_sopc_duplex_mask(eth),
-@@ -826,23 +871,30 @@
+@@ -788,23 +833,30 @@
  	else
  		writel(value & ~zx279133_xmac_sopc_duplex_mask(eth),
  		       eth->base + 0x343f0);
@@ -414,7 +414,7 @@ no dedicated PHY reset GPIO, Issue #105):
  }
  
  static int zx279133_mac_finish(struct phylink_config *config,
-@@ -1011,33 +1063,33 @@
+@@ -973,33 +1025,33 @@
  	writel(val & ~BIT(18), runt_reg);
  
  	/* Disable SOPC auto gate (0x00b8 BIT(4) = 0) */
@@ -475,7 +475,7 @@ no dedicated PHY reset GPIO, Issue #105):
  }
  
  void zx279133_smac_link_up(struct zx279133_eth *eth, unsigned int smac_idx,
-@@ -1045,13 +1097,12 @@
+@@ -1007,13 +1059,12 @@
  {
  	void __iomem *smac = eth->base + ZX279133_SMAC_BASE(smac_idx);
  	u32 conf = 0x00fa2203; /* Includes RX_EN (BIT 0) | TX_EN (BIT 1) */
@@ -491,7 +491,7 @@ no dedicated PHY reset GPIO, Issue #105):
  
  	/*
  	 * Vendor nppt_smac_config_speed_duplex(0xd330):
-@@ -1094,8 +1145,7 @@
+@@ -1056,8 +1107,7 @@
  	writel(1, eth->base + ZX279133_SMAC_SOPC_SEND_ENABLE(smac_idx));
  
  	/* Re-enable SOPC auto gate */

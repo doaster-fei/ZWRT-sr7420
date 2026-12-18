@@ -3,7 +3,7 @@
 - **适用机型**：ZTE ZXSLC SR7420（问天 BE7200 MAX，`compatible = "zte,zx279133-sr7420", "zte,zx279133"`）
 - **Target Profile**：`zte_zxslc-sr7420`
 - **适配基线**：ZWRT v4.0（`ZFP V4.0` + 7 包解耦用户态；社区机型通配加载）
-- **验证状态**：v4.0 已实机验证（启动、warm reboot、10G SFP+ 建链与 iperf3 吞吐、RTL8372N DSA、ath12k 双频/MLO 热切换、overlay 持久化、LED/按键驱动、CPU 频率调节、T1 trial 时序、U-Boot 白名单、坏内核 bootfail 3 次回退与 A CLI `fw_flashing` 恢复、`zwrt-ppu-selftest --all` FAIL=0）；WiFi 客户端吞吐与 2.5G 对端吞吐未在 v4.0 上重复测试
+- **验证状态**：v4.0 历史回归（启动、warm reboot、10G SFP+ 建链与 iperf3 吞吐、RTL8372N DSA、ath12k 双频/MLO 热切换、overlay 持久化、LED/按键驱动、CPU 频率调节、T1 trial 时序、U-Boot 白名单、坏内核 bootfail 3 次回退与 A CLI `fw_flashing` 恢复、`zwrt-ppu-selftest --all` FAIL=0）；合并上游 `next`（Linux 7.3.9 / backports 6.18.67）后已复测启动、warm reboot、trial、10G carrier、双频 AP/MLO、selftest、LED 与 overlay；iperf3 吞吐、CPU 调频、坏内核回退等沿用合并前 v4.0 实测记录。WiFi 客户端吞吐与 2.5G 对端吞吐未测
 - **硬件规格**：`ZX279133`（2× Cortex-A53 + 8 核 NPU）、1 GiB DDR、256 MiB SPI-NAND（Winbond W25N02KV）、`RTL8372N` 4× 2.5G RJ45（DSA `lan1`~`lan4`）+ 1× 10G SFP+（`eth4`，`XMAC1` 10GBASE-R）+ 2× Qualcomm QCN6224 Wi-Fi 7（`ath12k` 识别为 QCN9274 hw2.0）+ USB 3.0；前面板红/白状态灯、3 块 RGB 灯板（`PY32F030` MCU @ i2c0 `0x38`）与 reset / WPS 按键
 - **引导 / 分区特点**：原厂双槽（A/B 各 80 MiB，固件版本头固定在 `slot + 0x43E0000`），`cspboot`/U-Boot 按版本头 `serial` 选槽；**ZWRT 安装在 B 槽，A 槽保留原厂固件作为回退槽**；镜像内嵌 patched8 U-Boot（必须在白名单内）
 
@@ -115,7 +115,7 @@
 
 | MTD | 标签 | 起始偏移 | 大小 | 属性与说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `mtd0` | `bootloader` | `0x000000` | `1 MiB` | **RO，严禁擦写**（U-Boot 位于起始；`0x80000-0x100000` 为 U-Boot 环境变量区） |
+| `mtd0` | `bootloader` | `0x000000` | `1 MiB` | **RO，严禁擦写**（U-Boot 位于起始；`0x80000` 起为 U-Boot 环境变量区，`fw_env.config` 实际使用前 128 KiB） |
 | `mtd1` | `tags` | `0x100000` | `1 MiB` | **RO，严禁擦写**（原厂 MAC / SN / 型号等 TLV 参数） |
 | `mtd2` | `wifi` | `0x200000` | `2 MiB` | **RO，严禁擦写**（原厂 Wi-Fi 校准 / BDF 数据） |
 | `mtd3` | `usercfg` | `0x400000` | `2 MiB` | **RO，严禁擦写** |
@@ -126,7 +126,7 @@
 | `mtd8` | `DPIPlugin` | `0xB500000` | `3 MiB` | RO，原厂插件区（未使用） |
 | `mtd9` | `status` | `0xBA00000` | `5 MiB` | RO，原厂状态区（未使用） |
 | `mtd10` | `Plugin` | `0xC000000` | `64 MiB` | 可写，**OpenWrt overlay**（JFFS2，使用 `Plugin/.owrt`；复用 SR1010 的 shared-overlay 机制） |
-| `mtd11` | `u-boot-env` | `0x80000` | `0x80000` | 可写，U-Boot 环境变量（与 `bootloader` 重叠；置于 MTD 表末尾，避免改变前面各分区编号；仅供 `fw_setenv` / U-Boot 使用） |
+| `mtd11` | `u-boot-env` | `0x80000` | `0x80000` | 可写，U-Boot 环境变量（与 `bootloader` 的 env 子区重叠，为 `bootfail`/`bootbser` 计数所必需；`fw_env.config` 仅读写其中前 128 KiB；置于 MTD 表末尾，避免改变前面各分区编号） |
 
 ### 3.2 防变砖红线
 
@@ -162,7 +162,7 @@ sysupgrade /tmp/fw.img
 
 - 两种入口都会进入 `platform_check_image` → `zte-fwslot check`：校验外层 magic、512 B 版本头 CRC、**U-Boot CRC（`0x98`）与白名单**、内核/根文件系统 CRC、产品名/板型等；任何一项不符都拒绝升级、不写槽。
 - 与 SR1010/原厂工具“写非活动槽”不同，**SR7420 的 `sysupgrade` 会就地重写当前（B）槽**；`zte-fwslot` 会先擦除版本头（当前槽从这一刻视为无效），再写固件体，最后写回版本头并读回校验。
-- 写入成功后版本头会带上 `trial` 标记：重启后首次启动为 trial boot（v4.0 实测约 60–62 秒完成 `boot confirmed`）；确认前复位/断电会回退 A 槽（见 §五）。
+- 写入成功后版本头会带上 `trial` 标记：重启后首次启动为 trial boot（合并上游后实测约 52.7–53.2 秒完成 `boot confirmed`）；确认前复位/断电会回退 A 槽（见 §五）。
 - 升级不会清空 `Plugin` 分区（`platform.sh` 不重置 overlay）；因为根文件系统变化，overlay 的兼容/救援逻辑由 fstools 处理。
 
 ---
@@ -183,7 +183,7 @@ sysupgrade /tmp/fw.img
   此时若复位/断电，下次启动直接回退到 A 槽原厂固件。
 - rcS 阶段 `zte-fwslot-boot`（`START=18`，早于 dropbear）等待 5 秒后执行 `zte-fwslot boot-ok`：确认槽可启动后将 `serial` 提升为最大+1、清除 trial 标记，并打印：
   `boot confirmed: slot 1 serial Y -> Z, trial marker cleared`。
-- v4.0 实测从内核启动到 `boot confirmed` 约 **60–62 秒**（trial 警告约 28 s、S18 约 48–50 s）；**确认完成前不要断电/复位**，SSH 与串口交互 shell 只在确认后才可用。
+- 合并上游后实测从内核启动到 `boot confirmed` 约 **53 秒**（trial 警告约 28 s、S18 约 48–50 s）；**确认完成前不要断电/复位**，SSH 与串口交互 shell 只在确认后才可用。
 - 说明：**T1 只在“固件头带 trial 标记”时生效**。原厂 A 槽 `fw_flashing -f` 写入的包默认不带该标记，因此那一次启动通常是正常启动（无 trial 倒计时）；但内核起不来的情况仍由 5.3 的 U-Boot 级回退覆盖。
 
 ### 5.3 U-Boot 级回退（`bootfail` 计数，覆盖内核都起不来的情况）
@@ -227,12 +227,12 @@ sysupgrade /tmp/fw.img
 | U-Boot | 版本头 CRC32（`0x98`） | 状态 |
 | :--- | :--- | :--- |
 | 原厂 U-Boot | `0xb36e3701` | **不可用于 ZWRT 包**（缺少加载堆、控制台、看门狗等补丁，也不在白名单内） |
-| patched7 | `0xd8af8fc0` | 上一版已知可用（保留作回退备份；当前不用于打包） |
+| patched7 | `0xd8af8fc0` | 上一版已知可用（仓库未随附；需在外部保留备份，当前不用于打包） |
 | patched8 | `0x3c693052` | **当前发布版**（在 patched7 基础上增加 `bootfail`/`bootbser` 回退 hook） |
 
 - patched 版相对原厂 U-Boot 的主要修复：扩大内核加载临时缓冲区（修复原厂 8 MiB 堆导致的 `malloc tmp_kernel failed`）、修复控制台 bootargs（`console=ttyAMA0`）、启动看门狗、放宽 `bootm` 加载大小限制；patched8 增加 `bootfail` 计数与强制 A 槽 hook。
 - 白名单需要**同步维护三处**：打包器（`target/linux/zte/mkfw/sr7420-mkfw.py` 的 `ALLOWED_UBOOT`）、刷写工具（`package/zte/zte-fwslot/src/zte-fwslot.c` 的 `uboot_ok[]`）以及本文档的版本表。新增 U-Boot 版本必须同步三处并重新做坏内核回退验证；仅开发调试时可用环境变量临时绕过白名单，**不要带入发布包**。
-- **回退到 patched7**：把发布使用的 U-Boot 替换为 patched7 并重新打包即可（patched7 在白名单内）；不要单独刷写 U-Boot。保留 patched7 备份的原因：若 U-Boot 自身出现缺陷，版本头里的 `uboot_crc` 与包内 U-Boot 一致，`cspboot` 的 CRC 校验不会拒绝它。
+- **回退到 patched7**：从外部备份取得 patched7 镜像，替换发布使用的 U-Boot 并重新打包即可（patched7 在白名单内）；不要单独刷写 U-Boot。保留 patched7 备份的原因：若 U-Boot 自身出现缺陷，版本头里的 `uboot_crc` 与包内 U-Boot 一致，`cspboot` 的 CRC 校验不会拒绝它。
 - 安全边界：`cspboot` 每次启动校验版本头 `0x98` 与实际 U-Boot 的 CRC32；不一致则跳过该槽换另一槽。打包器会把 CRC 写一致，因此**刷写入口的白名单**是防止错误 U-Boot 进入设备的最后一道关。
 
 ### 6.2 warm reboot 卡 `pll init` 的修复
@@ -262,9 +262,9 @@ sysupgrade /tmp/fw.img
 ## 八、已知限制与注意事项
 
 1. **原厂 Web 不能刷自制包**：上传 `squashfs-sysupgrade.bin` 会报“完整性校验失败”，不写任何槽；首次安装必须使用原厂命令行 `fw_flashing -f`。原厂 Web/命令行都不支持指定槽位（固定写非活动槽）。
-2. **U-Boot 必须为 patched 白名单版本**：原厂 U-Boot 无法引导 ZWRT 包；U-Boot 随包写入槽起始，更新 U-Boot 需同步白名单三处并重测回退。U-Boot 自身损坏时 `cspboot` 仅比对版本头 `0x98` CRC，不能自动识别“CRC 一致但 U-Boot 有缺陷”，务必保留 patched7 备份并先离线验证。
+2. **U-Boot 必须为 patched 白名单版本**：原厂 U-Boot 无法引导 ZWRT 包；U-Boot 随包写入槽起始，更新 U-Boot 需同步白名单三处并重测回退。U-Boot 自身损坏时 `cspboot` 仅比对版本头 `0x98` CRC，不能自动识别“CRC 一致但 U-Boot 有缺陷”，务必在外部保留 patched7 备份并先离线验证。
 3. **U-Boot 级回退依赖冷启动**：坏内核时 U-Boot 停在 `=>`，看门狗在该路径不复位，3 次失败需要 3 次断电冷启，第 4 次上电才强制 A 槽；`bootfail` 达到阈值后保持 sticky，直到重刷 B 槽（`serial` 改变）或手工清除 `bootfail`。
-4. **Trial 确认窗口**：`sysupgrade` 写入后的 trial 窗口约 60 秒（`boot confirmed` 之前）；确认后系统不再触发 T1 回退——之后的用户态/网络故障不会自动切槽，但内核起不来仍由 `bootfail` 兜底。`fw_flashing -f` 写入的包默认不带 trial 标记。
+4. **Trial 确认窗口**：`sysupgrade` 写入后的 trial 窗口约 53 秒（`boot confirmed` 之前）；确认后系统不再触发 T1 回退——之后的用户态/网络故障不会自动切槽，但内核起不来仍由 `bootfail` 兜底。`fw_flashing -f` 写入的包默认不带 trial 标记。
 5. **A 槽长期保留原厂**：日常升级只重写 B 槽；若需要重新原厂→ZWRT，走 §二 的流程即可。请勿手工覆盖 A 槽或版本头。
 6. **2.5G 电口**：4×2.5G RJ45（RTL8372N DSA）已完成驱动、端口映射与桥接验证，但有限测试中没有 2.5G 对端，**尚未做 2.5G 线速/吞吐实测**（v4.0 记录为 1G 对端链路与 10G SFP+ 对测；2.5G 对端吞吐待补测）。
 7. **10G 吞吐受 CPU 限制**：10G SFP+ 链路已实测 `10Gbps/Full`；v4.0 iperf3 实测单流 1.11 Gbps、4 流 1.60 Gbps、反向 4 流 2.22 Gbps（旧基线 1.39/1.82/1.58 Gbps），瓶颈在 CPU 终结而非链路；开启 NPU 硬件加速的转发路径需结合具体业务另行评估。

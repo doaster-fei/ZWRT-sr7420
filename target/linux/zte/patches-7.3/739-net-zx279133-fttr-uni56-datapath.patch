@@ -699,7 +699,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
  	(void)zx279133_np_tun_runtime_sync(eth);
 +	if (eth->companion_fttr && READ_ONCE(eth->fttr_enabled) &&
 +	    !READ_ONCE(eth->fttr_stopping))
-+		schedule_work(&eth->fttr_zcam_work);
++		queue_work(system_percpu_wq, &eth->fttr_zcam_work);
  
  	return 0;
  
@@ -1742,7 +1742,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
 +	spin_unlock_bh(&eth->fttr_fdb_lock);
 +
 +	if (dirty && !READ_ONCE(eth->fttr_stopping))
-+		schedule_work(&eth->fttr_zcam_work);
++		queue_work(system_percpu_wq, &eth->fttr_zcam_work);
 +}
 +
 +void zx279133_fttr_learn_rx(struct zx279133_eth *eth, const u8 *sa,
@@ -1830,7 +1830,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
 +	spin_unlock_bh(&eth->fttr_fdb_lock);
 +
 +	if (need_gc && !READ_ONCE(eth->fttr_stopping))
-+		schedule_work(&eth->fttr_zcam_work);
++		queue_work(system_percpu_wq, &eth->fttr_zcam_work);
 +}
 +
 +/*
@@ -2112,7 +2112,7 @@ Signed-off-by: ZWRT Team <dev@zwrt.org>
 +	if (en != prev) {
 +		zx279133_nppt_wan_port_sync(eth);
 +		if (en && !READ_ONCE(eth->fttr_stopping))
-+			schedule_work(&eth->fttr_zcam_work);
++			queue_work(system_percpu_wq, &eth->fttr_zcam_work);
 +	}
 +	return count;
 +}

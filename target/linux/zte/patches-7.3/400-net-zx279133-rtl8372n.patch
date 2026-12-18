@@ -7901,7 +7901,7 @@ Subject: [PATCH] net: zte: add the SR1010 RTL8372N switch driver
 +		priv->stats_next_poll[port] = jiffies + RTL8372N_STATS_INTERVAL;
 +		priv->stats_pending |= BIT(port);
 +		/* Queue under the lock, so teardown cannot cancel before enqueue. */
-+		schedule_work(&priv->stats_work);
++		queue_work(system_percpu_wq, &priv->stats_work);
 +	}
 +	spin_unlock_irqrestore(&priv->stats_lock, flags);
 +}

@@ -46,7 +46,7 @@ the user-space LED state machine can drive the factory scenes.
  obj-$(CONFIG_LEDS_CLASS_FLASH)		+= flash/
 --- /dev/null
 +++ b/drivers/leds/leds-zx279133-ledboard.c
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,288 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279133 / SR7420 front-panel RGB LED MCU (Puya PY32F030)
@@ -171,8 +171,10 @@ the user-space LED state machine can drive the factory scenes.
 +	unsigned int intensity[3] = { 0 };
 +	int i;
 +
++	mutex_lock(&priv->lock);
 +	for (i = 0; i < 3; i++)
 +		intensity[i] = priv->mc.subled_info[i].intensity;
++	mutex_unlock(&priv->lock);
 +
 +	return sysfs_emit(buf, "%02x%02x%02x%02x%02x%02x0000\n",
 +			  ZXLED_DEFAULT_MODE, intensity[0], intensity[1],
@@ -208,9 +210,11 @@ the user-space LED state machine can drive the factory scenes.
 +	if (ret)
 +		return ret;
 +
++	mutex_lock(&priv->lock);
 +	priv->mc.subled_info[0].intensity = frame[1];
 +	priv->mc.subled_info[1].intensity = frame[2];
 +	priv->mc.subled_info[2].intensity = frame[3];
++	mutex_unlock(&priv->lock);
 +	return count;
 +}
 +static DEVICE_ATTR_RW(frame);
@@ -219,8 +223,12 @@ the user-space LED state machine can drive the factory scenes.
 +			       struct device_attribute *attr, char *buf)
 +{
 +	struct zxled *priv = dev_get_drvdata(dev);
++	int err;
 +
-+	return sysfs_emit(buf, "%d\n", priv->last_errno);
++	mutex_lock(&priv->lock);
++	err = priv->last_errno;
++	mutex_unlock(&priv->lock);
++	return sysfs_emit(buf, "%d\n", err);
 +}
 +static DEVICE_ATTR_RO(last_error);
 +
@@ -228,8 +236,12 @@ the user-space LED state machine can drive the factory scenes.
 +				struct device_attribute *attr, char *buf)
 +{
 +	struct zxled *priv = dev_get_drvdata(dev);
++	unsigned int count;
 +
-+	return sysfs_emit(buf, "%u\n", priv->error_count);
++	mutex_lock(&priv->lock);
++	count = priv->error_count;
++	mutex_unlock(&priv->lock);
++	return sysfs_emit(buf, "%u\n", count);
 +}
 +static DEVICE_ATTR_RO(error_count);
 +
